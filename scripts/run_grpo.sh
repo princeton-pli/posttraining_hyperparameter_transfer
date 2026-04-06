@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+#SBATCH --job-name=grpo-train
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-gpu=10
+#SBATCH --mem-per-gpu=60G
+#SBATCH --gres=gpu:2
+#SBATCH --time=1:00:00
+#SBATCH --account=pli
+#SBATCH --partition=pli-c
+#SBATCH --qos=pli-cp
+#SBATCH --output=outputs/slurm/grpo-%j.out
+#SBATCH --error=outputs/slurm/grpo-%j.err
+
+module load proxy/default
+set -eo pipefail
+export WANDB_MODE="online"
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
+
+# ============================================================================
+# PATHS AND SETUP
+# ============================================================================
+
+REPO_ROOT="${REPO_ROOT:-$(cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+cd "$REPO_ROOT"
+
+mkdir -p outputs/slurm
+
+num_gpus=${num_gpus:-$(nvidia-smi --query-gpu=name --format=csv,noheader | wc -l)}
+echo "[INFO] Number of GPUs: $num_gpus"
+
+PYTHON="${PYTHON:-$HOME/miniforge3/bin/python}"
+master_port=${master_port:-$(${PYTHON} -c 'import socket; s=socket.socket(); s.bind(("", 0)); print(s.getsockname()[1]); s.close()')}
+
+# ============================================================================
+# MODEL
+# ============================================================================
+
+model_name_or_path=${model_name_or_path:-""}
+tokenizer_name_or_path=${tokenizer_name_or_path:-""}
+
+# ============================================================================
+# DATASET
+# ============================================================================
+
+dataset_path=${dataset_path:-""}
+dataset_name=${dataset_name:-"AI-MO/NuminaMath-CoT"}
+dataset_config=${dataset_config:-""}
+dataset_split=${dataset_split:-"train"}
+prompt_column=${prompt_column:-"problem"}
+solution_column=${solution_column:-"solution"}
+prompt_template_path=${prompt_template_path:-""}
+prompt_template_key=${prompt_template_key:-""}
+filter_missing_solution=${filter_missing_solution:-True}
+filter_prompt_length=${filter_prompt_length:-True}
+num_proc=${num_proc:-4}
+
+# ============================================================================
+# GRPO HYPERPARAMETERS
+# ============================================================================
+
+beta=${beta:-0.0}
+epsilon=${epsilon:-0.2}
+num_generations=${num_generations:-8}
+generation_batch_size=${generation_batch_size:-""}
+max_prompt_length=${max_prompt_length:-1024}
+max_completion_length=${max_completion_length:-4096}
+
+# ============================================================================
+# vLLM (rollout generation)
+# ============================================================================
+
+use_vllm=${use_vllm:-False}
+vllm_gpu_memory_utilization=${vllm_gpu_memory_utilization:-0.3}
+vllm_tensor_parallel_size=${vllm_tensor_parallel_size:-1}
+
+# ============================================================================
+# TRAINING HYPERPARAMETERS
+# ============================================================================
+
+learning_rate=${learning_rate:-1e-6}
+max_steps=${max_steps:-1000}
+per_device_train_batch_size=${per_device_train_batch_size:-1}
+total_batch_size=${total_batch_size:-$((num_generations * num_gpus * per_device_train_batch_size))}
+gradient_accumulation_steps="${gradient_accumulation_steps:-$((total_batch_size / num_gpus / per_device_train_batch_size))}"
+logging_steps=${logging_steps:-200}
+eval_holdout_size=${eval_holdout_size:-0}
+eval_strategy=${eval_strategy:-steps}
+eval_steps=${eval_steps:-200}
+save_steps=${save_steps:-500}
+save_total_limit=${save_total_limit:-3}
+seed=${seed:-42}
+gradient_checkpointing=${gradient_checkpointing:-True}
+
+# ============================================================================
+# FSDP (optional; leave empty to disable)
+# ============================================================================
+
+fsdp=${fsdp:-""}
+fsdp_config=${fsdp_config:-""}
+
+# ============================================================================
+# OUTPUT CONFIGURATION
+# ============================================================================
+
+model_slug=$(echo "${model_name_or_path}" | sed 's|.*/||')
+run_name_postfix=${run_name_postfix:-""}
+run_name=${run_name:-"grpo_${model_slug}_lr${learning_rate}_ng${num_generations}${run_name_postfix:+_${run_name_postfix}}"}
+output_dir=${output_dir:-"outputs/${run_name}"}
+output_file="${output_dir}/train.log"
+project_name=${project_name:-"posttraining"}
+
+mkdir -p "${output_dir}"
+
+# ============================================================================
+# BUILD OPTIONAL ARGS
+# ============================================================================
+
+OPTIONAL_ARGS=""
+[ "$num_gpus" -gt 1 ] && OPTIONAL_ARGS="${OPTIONAL_ARGS} --disable_tqdm True"
+[ -n "${tokenizer_name_or_path}" ]  && OPTIONAL_ARGS="${OPTIONAL_ARGS} --tokenizer_name_or_path ${tokenizer_name_or_path}"
+[ -n "${dataset_path}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_path ${dataset_path}"
+[ -n "${dataset_config}" ]          && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_config ${dataset_config}"
+[ -n "${prompt_template_path}" ]    && OPTIONAL_ARGS="${OPTIONAL_ARGS} --prompt_template_path ${prompt_template_path}"
+[ -n "${prompt_template_key}" ]     && OPTIONAL_ARGS="${OPTIONAL_ARGS} --prompt_template_key ${prompt_template_key}"
+[ -n "${generation_batch_size}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --generation_batch_size ${generation_batch_size}"
+[ -n "${fsdp}" ]                    && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp \"${fsdp}\""
+[ -n "${fsdp_config}" ]             && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp_config ${fsdp_config}"
+
+# ============================================================================
+# TRAINING COMMAND
+# ============================================================================
+
+echo "============================================================================"
+echo "[INFO] GRPO Training"
+echo "============================================================================"
+echo "[INFO] Run name:             $run_name"
+echo "[INFO] Model:                $model_name_or_path"
+echo "[INFO] Dataset:              ${dataset_path:-${dataset_name}}"
+echo "[INFO] Learning rate:        $learning_rate"
+echo "[INFO] Max steps:            $max_steps"
+echo "[INFO] Num generations:      $num_generations"
+echo "[INFO] Batch size:           $per_device_train_batch_size x $gradient_accumulation_steps x $num_gpus"
+echo "[INFO] Max prompt length:    $max_prompt_length"
+echo "[INFO] Max completion len:   $max_completion_length"
+echo "[INFO] use_vllm:             $use_vllm"
+echo "[INFO] beta / epsilon:       $beta / $epsilon"
+echo "[INFO] Num GPUs:             $num_gpus"
+echo "[INFO] Output dir:           $output_dir"
+echo "============================================================================"
+
+${PYTHON} -m torch.distributed.run \
+    --standalone \
+    --nproc_per_node=${num_gpus} \
+    --master_port=${master_port} \
+    src/train_grpo.py \
+    --model_name_or_path ${model_name_or_path} \
+    --dataset_name ${dataset_name} \
+    --dataset_split ${dataset_split} \
+    --prompt_column ${prompt_column} \
+    --solution_column ${solution_column} \
+    --filter_missing_solution ${filter_missing_solution} \
+    --filter_prompt_length ${filter_prompt_length} \
+    --num_proc ${num_proc} \
+    --beta ${beta} \
+    --epsilon ${epsilon} \
+    --num_generations ${num_generations} \
+    --max_prompt_length ${max_prompt_length} \
+    --max_completion_length ${max_completion_length} \
+    --use_vllm ${use_vllm} \
+    --vllm_gpu_memory_utilization ${vllm_gpu_memory_utilization} \
+    --vllm_tensor_parallel_size ${vllm_tensor_parallel_size} \
+    --output_dir ${output_dir} \
+    --run_name ${run_name} \
+    --learning_rate ${learning_rate} \
+    --max_steps ${max_steps} \
+    --per_device_train_batch_size ${per_device_train_batch_size} \
+    --gradient_accumulation_steps ${gradient_accumulation_steps} \
+    --logging_steps ${logging_steps} \
+    --eval_holdout_size ${eval_holdout_size} \
+    --eval_strategy ${eval_strategy} \
+    --eval_steps ${eval_steps} \
+    --save_steps ${save_steps} \
+    --save_total_limit ${save_total_limit} \
+    --bf16 True \
+    --gradient_checkpointing ${gradient_checkpointing} \
+    --report_to wandb \
+    --remove_unused_columns False \
+    --project_name ${project_name} \
+    --seed ${seed} \
+    ${OPTIONAL_ARGS} \
+    2>&1 | tee "${output_file}"
+
+echo "[INFO] Finished: $run_name"

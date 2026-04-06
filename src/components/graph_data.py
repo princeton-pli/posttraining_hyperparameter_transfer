@@ -131,7 +131,7 @@ class HardProsQAGenerator:
         depth_balance_strength: float = 0.95,
         depth_balance_power: float = 2.0,
         depth_cap_power: float = 2.0,
-        depth_target_count: int = 8,
+        per_depth_target_count: int = 8,
         depth_target_family_count: Optional[int] = None,
         rng: Optional[random.Random] = None,
     ) -> None:
@@ -155,9 +155,9 @@ class HardProsQAGenerator:
         self.depth_balance_min = 0.10
         self.depth_balance_max = 8.0
         self.depth_cap_power = depth_cap_power
-        self.depth_target_count = max(1, int(depth_target_count))
+        self.per_depth_target_count = max(1, int(per_depth_target_count))
         if depth_target_family_count is None:
-            depth_target_family_count = max(1, self.depth_target_count // 2)
+            depth_target_family_count = max(1, self.per_depth_target_count // 2)
         self.depth_target_family_count = max(1, int(depth_target_family_count))
         base_fraction = (self.min_dual_family_nodes / max(1, self.N)) * 6.0
         self.max_dual_fraction = min(0.45, max(0.22, base_fraction))
@@ -275,10 +275,10 @@ class HardProsQAGenerator:
                 if nodes[c].depth2 is not None:
                     factors.append(self._depth_balance_factor(nodes[c].depth2 + 1, depth_counts2, max_depth2, self.depth_target_family_count))
                 if nodes[c].depth1 is None and nodes[c].depth2 is None:
-                    factors.append(self._depth_balance_factor(0, depth_counts_any, max_depth_any, self.depth_target_count))
+                    factors.append(self._depth_balance_factor(0, depth_counts_any, max_depth_any, self.per_depth_target_count))
                 else:
                     d_any = max(d for d in (nodes[c].depth1, nodes[c].depth2) if d is not None)
-                    factors.append(self._depth_balance_factor(d_any + 1, depth_counts_any, max_depth_any, self.depth_target_count))
+                    factors.append(self._depth_balance_factor(d_any + 1, depth_counts_any, max_depth_any, self.per_depth_target_count))
                 if factors:
                     weights_any.append(w * (sum(factors) / len(factors)))
                 else:
@@ -719,7 +719,7 @@ def main() -> int:
         depth_balance_strength=0.95,
         depth_balance_power=2.0,
         depth_cap_power=2.0,
-        depth_target_count=8,
+        per_depth_target_count=8,
         depth_target_family_count=4,
     )
 
@@ -746,7 +746,7 @@ def main() -> int:
                     depth_balance_strength=gen_defaults["depth_balance_strength"],
                     depth_balance_power=gen_defaults["depth_balance_power"],
                     depth_cap_power=gen_defaults["depth_cap_power"],
-                    depth_target_count=gen_defaults["depth_target_count"],
+                    per_depth_target_count=gen_defaults["per_depth_target_count"],
                     depth_target_family_count=gen_defaults["depth_target_family_count"],
                     rng=rng,
                 )
@@ -769,7 +769,7 @@ def main() -> int:
                         depth_balance_strength=gen_defaults["depth_balance_strength"],
                         depth_balance_power=gen_defaults["depth_balance_power"],
                         depth_cap_power=gen_defaults["depth_cap_power"],
-                        depth_target_count=gen_defaults["depth_target_count"],
+                        per_depth_target_count=gen_defaults["per_depth_target_count"],
                         depth_target_family_count=gen_defaults["depth_target_family_count"],
                         rng=rng,
                     )
@@ -791,7 +791,7 @@ def main() -> int:
                     depth_balance_strength=gen_defaults["depth_balance_strength"],
                     depth_balance_power=gen_defaults["depth_balance_power"],
                     depth_cap_power=gen_defaults["depth_cap_power"],
-                    depth_target_count=gen_defaults["depth_target_count"],
+                    per_depth_target_count=gen_defaults["per_depth_target_count"],
                     depth_target_family_count=gen_defaults["depth_target_family_count"],
                     rng=rng,
                 )
@@ -830,7 +830,7 @@ def main() -> int:
     for split, count in splits.items():
         print(f"Generating split '{split}' with {count} examples...")
         data = gen_split(count, split)
-        out_path = out_dir / f"prosqa_hard_{split}.json"
+        out_path = out_dir / f"prosqa_min_depth{args.min_depth}_per_depth_target{gen_defaults['per_depth_target_count']}_nodes{args.graph_nodes}_split.json"
         with out_path.open("w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
         print(f"[saved] {out_path} ({len(data)} examples)")

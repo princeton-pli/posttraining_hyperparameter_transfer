@@ -1,0 +1,69 @@
+# GRPO Training Sweep Configuration
+# Usage: ./scripts/submit_grpo.sh  (SWEEP=1 by default)
+# Each entry under 'runs' is exported as environment variables to run_grpo.sh.
+#
+# Control keys (not passed to trainer):
+#   RUN_TAG            - override the auto-generated run name used for log dirs / job names
+#   SBATCH_ARGS        - extra sbatch flags for this run (e.g. "--gres=gpu:8 --time=24:00:00")
+#   WANDB_RESUME_RUN_ID - resume an existing W&B run
+#
+# All other keys map 1-to-1 to run_grpo.sh environment variables (lowercase).
+
+runs:
+  # ---------------------------------------------------------------------------
+  # Baseline: NuminaMath-CoT, Qwen2.5-Math-1.5B-Instruct, small lr sweep
+  # ---------------------------------------------------------------------------
+  - RUN_TAG: "grpo_qwen2.5math_1.5b_numina_lr1e-6_ng8"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/models/Qwen2.5-Math-1.5B-Instruct"
+    dataset_name: "AI-MO/NuminaMath-CoT"
+    learning_rate: 1e-6
+    max_steps: 1000
+    num_generations: 8
+    per_device_train_batch_size: 1
+    gradient_accumulation_steps: 8
+    max_prompt_length: 1024
+    max_completion_length: 2048
+    beta: 0.0
+    epsilon: 0.2
+    gradient_checkpointing: "True"
+    save_steps: 200
+    run_name_postfix: "numina_baseline"
+
+  # - RUN_TAG: "grpo_qwen2.5math_1.5b_numina_lr5e-7_ng8"
+  #   model_name_or_path: "/scratch/gpfs/CSES/ydong/models/Qwen2.5-Math-1.5B-Instruct"
+  #   dataset_name: "AI-MO/NuminaMath-CoT"
+  #   learning_rate: 5e-7
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 1
+  #   gradient_accumulation_steps: 8
+  #   max_prompt_length: 1024
+  #   max_completion_length: 2048
+  #   beta: 0.0
+  #   epsilon: 0.2
+  #   gradient_checkpointing: "True"
+  #   save_steps: 200
+  #   run_name_postfix: "numina_lr5e-7"
+  #   SBATCH_ARGS: "--gres=gpu:4 --time=12:00:00"
+
+  # ---------------------------------------------------------------------------
+  # Local dataset (prosqa)
+  # ---------------------------------------------------------------------------
+  # - RUN_TAG: "grpo_qwen2.5math_1.5b_prosqa_lr1e-6_ng8"
+  #   model_name_or_path: "/scratch/gpfs/CSES/ydong/models/Qwen2.5-Math-1.5B-Instruct"
+  #   dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_hard_train.json"
+  #   prompt_column: "problem"
+  #   solution_column: "solution"
+  #   learning_rate: 1e-6
+  #   max_steps: 500
+  #   num_generations: 8
+  #   per_device_train_batch_size: 1
+  #   gradient_accumulation_steps: 8
+  #   max_prompt_length: 1024
+  #   max_completion_length: 2048
+  #   beta: 0.0
+  #   epsilon: 0.2
+  #   gradient_checkpointing: "True"
+  #   save_steps: 100
+  #   run_name_postfix: "prosqa_hard"
+  #   SBATCH_ARGS: "--gres=gpu:4 --time=6:00:00"

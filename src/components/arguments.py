@@ -51,6 +51,14 @@ class GRPOArguments:
             )
         },
     )
+    beta: float = field(
+        default=0.0,
+        metadata={"help": "Beta for the beta-KL divergence reward."},
+    )
+    epsilon: float = field(
+        default=0.2,
+        metadata={"help": "Epsilon for the advantage clipping."},
+    )
 
     # -- Dataset --
     dataset_path: Optional[str] = field(
@@ -150,4 +158,14 @@ class GRPOArguments:
     num_proc: int = field(
         default=0,
         metadata={"help": "Number of processes for dataset map operations (0 = main process)."},
+    )
+
+    eval_holdout_size: int = field(
+        default=0,
+        metadata={
+            "help": (
+                "Number of examples to withhold from the training set for evaluation. "
+                "0 disables evaluation. When > 0, eval_strategy defaults to 'steps'."
+            )
+        },
     )

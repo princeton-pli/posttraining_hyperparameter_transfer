@@ -32,6 +32,45 @@ def _accuracy_reward_plain_text(completions, solution, **kwargs):
     return accuracy_reward(completions=completions, solution=solution, **kwargs)
 
 
+def _prepare_split(raw, prompt_col, solution_col, prompt_template, is_chat,
+                   tokenizer, filter_missing, filter_length, max_prompt_length,
+                   num_proc, label="train"):
+    """Format and filter one dataset split (train or eval)."""
+
+    def _format_for_grpo(example):
+        formatted_prompt = prompt_template.replace("{problem}", example[prompt_col])
+        if is_chat:
+            prompt = [{"role": "user", "content": formatted_prompt}]
+        else:
+            if not formatted_prompt.endswith("\n\n"):
+                formatted_prompt += "\n\n"
+            prompt = formatted_prompt
+        return {"prompt": prompt, "solution": example[solution_col]}
+
+    ds = raw.map(_format_for_grpo, remove_columns=raw.column_names, num_proc=num_proc)
+
+    if filter_missing:
+        before = len(ds)
+        ds = ds.filter(lambda x: bool(x["solution"]), num_proc=num_proc)
+        logger.info("[%s] Filtered missing solutions: %d → %d", label, before, len(ds))
+
+    if filter_length:
+        before = len(ds)
+
+        def _prompt_within_limit(example):
+            prompt = example["prompt"]
+            if isinstance(prompt, list):
+                text = tokenizer.apply_chat_template(prompt, tokenize=False, add_generation_prompt=True)
+            else:
+                text = prompt
+            return len(tokenizer.encode(text)) <= max_prompt_length
+
+        ds = ds.filter(_prompt_within_limit, num_proc=num_proc)
+        logger.info("[%s] Filtered long prompts: %d → %d", label, before, len(ds))
+
+    return ds
+
+
 def main():
     parser = HfArgumentParser((TrainingArguments, GRPOArguments))
     training_args, grpo_args = parser.parse_args_into_dataclasses()
@@ -54,7 +93,7 @@ def main():
     # Dataset
     # -------------------------------------------------------------------------
     if grpo_args.dataset_path:
-        dataset = load_dataset(
+        raw_dataset = load_dataset(
             "json",
             data_files=grpo_args.dataset_path,
             split="train",  # load_dataset always wraps local files under "train"
@@ -62,18 +101,35 @@ def main():
         logger.info(
             "Loaded local dataset from '%s': %d examples",
             grpo_args.dataset_path,
-            len(dataset),
+            len(raw_dataset),
         )
     else:
         ds_kwargs = {}
         if grpo_args.dataset_config:
             ds_kwargs["name"] = grpo_args.dataset_config
-        dataset = load_dataset(
+        raw_dataset = load_dataset(
             grpo_args.dataset_name,
             split=grpo_args.dataset_split,
             **ds_kwargs,
         )
-        logger.info("Loaded dataset: %d examples", len(dataset))
+        logger.info("Loaded dataset: %d examples", len(raw_dataset))
+
+    # -------------------------------------------------------------------------
+    # Eval holdout split — carve from raw data before any formatting/filtering
+    # so both splits go through identical preprocessing independently.
+    # -------------------------------------------------------------------------
+    raw_eval = None
+    if grpo_args.eval_holdout_size > 0:
+        split = raw_dataset.train_test_split(
+            test_size=grpo_args.eval_holdout_size,
+            seed=training_args.seed,
+        )
+        raw_dataset, raw_eval = split["train"], split["test"]
+        logger.info(
+            "Eval holdout split (raw): train=%d  eval=%d",
+            len(raw_dataset),
+            len(raw_eval),
+        )
 
     # -------------------------------------------------------------------------
     # Prompt template
@@ -104,47 +160,27 @@ def main():
     logger.info("Chat template detected: %s", is_chat)
 
     # -------------------------------------------------------------------------
-    # Dataset preprocessing
+    # Format + filter both splits through the same pipeline
     # -------------------------------------------------------------------------
-    # GRPOTrainer requires a "prompt" column; accuracy_reward requires "solution".
-    def _format_for_grpo(example):
-        formatted_prompt = prompt_template.replace("{problem}", example[prompt_col])
-        if is_chat:
-            prompt = [{"role": "user", "content": formatted_prompt}]
-        else:
-            if not formatted_prompt.endswith("\n\n"):
-                formatted_prompt += "\n\n"
-            prompt = formatted_prompt
-        return {"prompt": prompt, "solution": example[solution_col]}
-
     num_proc = grpo_args.num_proc or None
-    dataset = dataset.map(_format_for_grpo, remove_columns=dataset.column_names, num_proc=num_proc)
-
-    # Drop examples with empty solutions.
-    if grpo_args.filter_missing_solution:
-        before = len(dataset)
-        dataset = dataset.filter(lambda x: bool(x["solution"]), num_proc=num_proc)
-        logger.info("Filtered missing solutions: %d → %d", before, len(dataset))
-
-    # Drop examples whose prompt already exceeds max_prompt_length.
-    if grpo_args.filter_prompt_length:
-        before = len(dataset)
-        max_len = grpo_args.max_prompt_length
-
-        def _prompt_within_limit(example):
-            prompt = example["prompt"]
-            if isinstance(prompt, list):
-                text = tokenizer.apply_chat_template(prompt, tokenize=False, add_generation_prompt=True)
-            else:
-                text = prompt
-            return len(tokenizer.encode(text)) <= max_len
-
-        dataset = dataset.filter(_prompt_within_limit, num_proc=num_proc)
-        logger.info("Filtered long prompts: %d → %d", before, len(dataset))
+    shared_kwargs = dict(
+        prompt_col=prompt_col,
+        solution_col=solution_col,
+        prompt_template=prompt_template,
+        is_chat=is_chat,
+        tokenizer=tokenizer,
+        filter_missing=grpo_args.filter_missing_solution,
+        filter_length=grpo_args.filter_prompt_length,
+        max_prompt_length=grpo_args.max_prompt_length,
+        num_proc=num_proc,
+    )
+    dataset = _prepare_split(raw_dataset, **shared_kwargs, label="train")
+    eval_dataset = _prepare_split(raw_eval, **shared_kwargs, label="eval") if raw_eval is not None else None
 
     logger.info(
-        "Final dataset: %d examples, columns=%s (is_chat=%s)",
+        "Final dataset: train=%d%s  columns=%s  is_chat=%s",
         len(dataset),
+        f"  eval={len(eval_dataset)}" if eval_dataset is not None else "",
         dataset.column_names,
         is_chat,
     )
@@ -174,6 +210,16 @@ def main():
     # -------------------------------------------------------------------------
     # GRPOConfig
     # -------------------------------------------------------------------------
+    # Derive eval_strategy: honour whatever training_args says, but if eval_dataset
+    # is present and the user left the default "no", promote to "steps".
+    if eval_dataset is not None:
+        eval_strategy = training_args.eval_strategy
+        if str(eval_strategy) == "no":
+            eval_strategy = "steps"
+            logger.info("eval_holdout_size > 0 but eval_strategy='no'; overriding to 'steps'")
+    else:
+        eval_strategy = "no"
+
     grpo_config_kwargs = dict(
         output_dir=training_args.output_dir,
         run_name=getattr(training_args, "run_name", None),
@@ -194,7 +240,11 @@ def main():
         fsdp_config=training_args.fsdp_config,
         save_steps=getattr(training_args, "save_steps", 500),
         save_total_limit=getattr(training_args, "save_total_limit", 3),
+        eval_strategy=eval_strategy,
+        eval_steps=training_args.eval_steps if eval_dataset is not None else None,
         use_vllm=grpo_args.use_vllm,
+        beta=grpo_args.beta,
+        epsilon=grpo_args.epsilon,
     )
 
     if grpo_args.generation_batch_size is not None:
@@ -218,12 +268,28 @@ def main():
         model=model,
         reward_funcs=reward_func,
         train_dataset=dataset,
+        eval_dataset=eval_dataset,
         args=grpo_config,
         processing_class=tokenizer,
     )
 
-    trainer.train()
+    # -------------------------------------------------------------------------
+    # Train
+    # -------------------------------------------------------------------------
+    train_result = trainer.train()
+    metrics = train_result.metrics
+    trainer.log_metrics("train", metrics)
+    trainer.save_metrics("train", metrics)
     trainer.save_model()
+
+    # -------------------------------------------------------------------------
+    # Final evaluation
+    # -------------------------------------------------------------------------
+    if eval_dataset is not None:
+        logger.info("Running final evaluation...")
+        metrics = trainer.evaluate()
+        trainer.log_metrics("eval", metrics)
+        trainer.save_metrics("eval", metrics)
 
     try:
         import wandb  # type: ignore
