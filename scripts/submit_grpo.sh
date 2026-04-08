@@ -10,7 +10,8 @@ set -euo pipefail
 info() { echo "[INFO] $*" >&2; }
 die()  { echo "[ERROR] $*" >&2; exit 1; }
 
-REPO_ROOT="${REPO_ROOT:-$(cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+export REPO_ROOT="${REPO_ROOT:-$(cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)}"
+echo "REPO_ROOT: $REPO_ROOT"
 SWEEP="${SWEEP:-1}"
 SUBMIT_TRAIN="${SUBMIT_TRAIN:-1}"
 LOCAL_RUN="${LOCAL_RUN:-0}"

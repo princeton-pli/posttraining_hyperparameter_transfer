@@ -229,7 +229,7 @@ def main():
         gradient_accumulation_steps=training_args.gradient_accumulation_steps,
         learning_rate=training_args.learning_rate,
         logging_steps=training_args.logging_steps,
-        max_prompt_length=grpo_args.max_prompt_length,
+        # max_prompt_length=grpo_args.max_prompt_length,
         max_completion_length=grpo_args.max_completion_length,
         num_generations=grpo_args.num_generations,
         seed=training_args.seed,
@@ -278,6 +278,23 @@ def main():
     # -------------------------------------------------------------------------
     train_result = trainer.train()
     metrics = train_result.metrics
+
+    # GRPOTrainer logs reward metrics step-by-step but does not include them in
+    # train_result.metrics. Pull the most recent train reward values from the
+    # log history so they are captured in the saved train_results.json.
+    reward_keys = {"reward", "reward_std"} | {
+        k
+        for entry in trainer.state.log_history
+        for k in entry
+        if k.startswith("rewards/")
+    }
+    for entry in reversed(trainer.state.log_history):
+        if "reward" in entry and "eval_reward" not in entry:
+            for k in reward_keys:
+                if k in entry and k not in metrics:
+                    metrics[k] = entry[k]
+            break
+
     trainer.log_metrics("train", metrics)
     trainer.save_metrics("train", metrics)
     trainer.save_model()
@@ -287,9 +304,9 @@ def main():
     # -------------------------------------------------------------------------
     if eval_dataset is not None:
         logger.info("Running final evaluation...")
-        metrics = trainer.evaluate()
-        trainer.log_metrics("eval", metrics)
-        trainer.save_metrics("eval", metrics)
+        eval_metrics = trainer.evaluate()
+        trainer.log_metrics("eval", eval_metrics)
+        trainer.save_metrics("eval", eval_metrics)
 
     try:
         import wandb  # type: ignore

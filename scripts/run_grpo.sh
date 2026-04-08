@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-gpu=10
 #SBATCH --mem-per-gpu=60G
 #SBATCH --gres=gpu:2
-#SBATCH --time=1:00:00
+#SBATCH --time=4:00:00
 #SBATCH --account=pli
 #SBATCH --partition=pli-c
 #SBATCH --qos=pli-cp
@@ -25,7 +25,7 @@ export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
 REPO_ROOT="${REPO_ROOT:-$(cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 cd "$REPO_ROOT"
 
-mkdir -p outputs/slurm
+# mkdir -p outputs/slurm
 
 num_gpus=${num_gpus:-$(nvidia-smi --query-gpu=name --format=csv,noheader | wc -l)}
 echo "[INFO] Number of GPUs: $num_gpus"
@@ -37,8 +37,8 @@ master_port=${master_port:-$(${PYTHON} -c 'import socket; s=socket.socket(); s.b
 # MODEL
 # ============================================================================
 
-model_name_or_path=${model_name_or_path:-""}
-tokenizer_name_or_path=${tokenizer_name_or_path:-""}
+model_name_or_path=${model_name_or_path:-"Qwen/Qwen2.5-1.5B-Instruct"}
+tokenizer_name_or_path=${tokenizer_name_or_path:-"Qwen/Qwen2.5-1.5B-Instruct"}
 
 # ============================================================================
 # DATASET

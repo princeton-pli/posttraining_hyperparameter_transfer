@@ -14,7 +14,7 @@ runs:
   # Baseline: NuminaMath-CoT, Qwen2.5-Math-1.5B-Instruct, small lr sweep
   # ---------------------------------------------------------------------------
   - RUN_TAG: "grpo_qwen2.5math_1.5b_numina_lr1e-6_ng8"
-    model_name_or_path: "/scratch/gpfs/CSES/ydong/models/Qwen2.5-Math-1.5B-Instruct"
+    model_name_or_path: "Qwen/Qwen2.5-1.5B-Instruct"
     dataset_name: "AI-MO/NuminaMath-CoT"
     learning_rate: 1e-6
     max_steps: 1000
@@ -26,7 +26,10 @@ runs:
     beta: 0.0
     epsilon: 0.2
     gradient_checkpointing: "True"
-    save_steps: 200
+    save_steps: 500
+    eval_steps: 200
+    logging_steps: 50
+    eval_holdout_size: 500
     run_name_postfix: "numina_baseline"
 
   # - RUN_TAG: "grpo_qwen2.5math_1.5b_numina_lr5e-7_ng8"
