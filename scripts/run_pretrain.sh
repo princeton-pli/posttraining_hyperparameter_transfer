@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+#SBATCH --job-name=pretrain
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-gpu=10
+#SBATCH --mem-per-gpu=60G
+#SBATCH --gres=gpu:2
+#SBATCH --time=8:00:00
+#SBATCH --account=pli
+#SBATCH --partition=pli-c
+#SBATCH --qos=pli-cp
+#SBATCH --output=outputs/slurm/pretrain-%j.out
+#SBATCH --error=outputs/slurm/pretrain-%j.err
+
+module load proxy/default
+set -eo pipefail
+export WANDB_MODE="online"
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
+
+# ============================================================================
+# PATHS AND SETUP
+# ============================================================================
+
+REPO_ROOT="${REPO_ROOT:-$(cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+cd "$REPO_ROOT"
+
+num_gpus=${num_gpus:-$(nvidia-smi --query-gpu=name --format=csv,noheader | wc -l)}
+echo "[INFO] Number of GPUs: $num_gpus"
+
+PYTHON="${PYTHON:-$HOME/miniforge3/bin/python}"
+master_port=${master_port:-$(${PYTHON} -c 'import socket; s=socket.socket(); s.bind(("", 0)); print(s.getsockname()[1]); s.close()')}
+
+# ============================================================================
+# MODEL
+# ============================================================================
+
+model_name_or_path=${model_name_or_path:-"Qwen/Qwen2.5-0.5B"}
+tokenizer_name_or_path=${tokenizer_name_or_path:-""}
+from_pretrained=${from_pretrained:-False}
+num_hidden_layers=${num_hidden_layers:-""}
+resume_from_checkpoint=${resume_from_checkpoint:-""}
+
+# ============================================================================
+# DATASET
+# ============================================================================
+
+dataset_path=${dataset_path:-""}
+dataset_name=${dataset_name:-""}
+dataset_config=${dataset_config:-""}
+dataset_split=${dataset_split:-"train"}
+
+# Column config: set text_column for plain text, or question/answer for Q+A
+text_column=${text_column:-""}
+question_column=${question_column:-"question"}
+answer_column=${answer_column:-"answer"}
+question_answer_sep=${question_answer_sep:-"\n"}
+
+eval_holdout_size=${eval_holdout_size:-500}
+eval_dataset_path=${eval_dataset_path:-""}
+train_tokenized_cache=${train_tokenized_cache:-""}
+eval_tokenized_cache=${eval_tokenized_cache:-""}
+num_proc=${num_proc:-4}
+
+# ============================================================================
+# TRAINING HYPERPARAMETERS
+# ============================================================================
+
+max_seq_length=${max_seq_length:-2048}
+learning_rate=${learning_rate:-1e-4}
+max_steps=${max_steps:-5000}
+per_device_train_batch_size=${per_device_train_batch_size:-8}
+per_device_eval_batch_size=${per_device_eval_batch_size:-16}
+total_batch_size=${total_batch_size:-256}
+gradient_accumulation_steps="${gradient_accumulation_steps:-$((total_batch_size / num_gpus / per_device_train_batch_size))}"
+warmup_steps=${warmup_steps:-200}
+weight_decay=${weight_decay:-0.1}
+logging_steps=${logging_steps:-50}
+eval_strategy=${eval_strategy:-steps}
+eval_steps=${eval_steps:-500}
+save_strategy=${save_strategy:-steps}
+save_steps=${save_steps:-1000}
+save_total_limit=${save_total_limit:-5}
+seed=${seed:-42}
+min_lr_rate=${min_lr_rate:-0.1}
+gradient_checkpointing=${gradient_checkpointing:-True}
+
+# ============================================================================
+# FSDP (optional; leave empty to disable)
+# ============================================================================
+
+fsdp=${fsdp:-""}
+fsdp_config=${fsdp_config:-""}
+
+# ============================================================================
+# OUTPUT CONFIGURATION
+# ============================================================================
+
+model_slug=$(echo "${model_name_or_path}" | sed 's|.*/||')
+run_name_postfix=${run_name_postfix:-""}
+run_name=${run_name:-"pretrain_${model_slug}_lr${learning_rate}${run_name_postfix:+_${run_name_postfix}}"}
+output_dir=${output_dir:-"outputs/${run_name}"}
+output_file="${output_dir}/train.log"
+project_name=${project_name:-"posttraining"}
+
+mkdir -p "${output_dir}"
+
+# ============================================================================
+# BUILD OPTIONAL ARGS
+# ============================================================================
+
+OPTIONAL_ARGS=""
+[ "$num_gpus" -gt 1 ]              && OPTIONAL_ARGS="${OPTIONAL_ARGS} --disable_tqdm True"
+[ -n "${tokenizer_name_or_path}" ] && OPTIONAL_ARGS="${OPTIONAL_ARGS} --tokenizer_name_or_path ${tokenizer_name_or_path}"
+[ -n "${num_hidden_layers}" ]      && OPTIONAL_ARGS="${OPTIONAL_ARGS} --num_hidden_layers ${num_hidden_layers}"
+[ -n "${resume_from_checkpoint}" ] && OPTIONAL_ARGS="${OPTIONAL_ARGS} --resume_from_checkpoint ${resume_from_checkpoint}"
+[ -n "${dataset_path}" ]           && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_path ${dataset_path}"
+[ -n "${dataset_name}" ]           && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_name ${dataset_name}"
+[ -n "${dataset_config}" ]         && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_config ${dataset_config}"
+[ -n "${text_column}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --text_column ${text_column}"
+[ -n "${eval_dataset_path}" ]      && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_dataset_path ${eval_dataset_path}"
+[ -n "${train_tokenized_cache}" ]  && OPTIONAL_ARGS="${OPTIONAL_ARGS} --train_tokenized_cache ${train_tokenized_cache}"
+[ -n "${eval_tokenized_cache}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_tokenized_cache ${eval_tokenized_cache}"
+[ -n "${fsdp}" ]                   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp \"${fsdp}\""
+[ -n "${fsdp_config}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp_config ${fsdp_config}"
+
+# ============================================================================
+# TRAINING COMMAND
+# ============================================================================
+
+echo "============================================================================"
+echo "[INFO] Causal LM Pretraining"
+echo "============================================================================"
+echo "[INFO] Run name:           $run_name"
+echo "[INFO] Model:              $model_name_or_path"
+echo "[INFO] From pretrained:    $from_pretrained"
+echo "[INFO] Dataset:            ${dataset_path:-${dataset_name}}"
+echo "[INFO] Question column:    $question_column  Answer column: $answer_column"
+echo "[INFO] Max seq length:     $max_seq_length"
+echo "[INFO] Learning rate:      $learning_rate"
+echo "[INFO] Max steps:          $max_steps"
+echo "[INFO] Batch size:         $per_device_train_batch_size x $gradient_accumulation_steps x $num_gpus"
+echo "[INFO] Num GPUs:           $num_gpus"
+echo "[INFO] Output dir:         $output_dir"
+echo "============================================================================"
+
+${PYTHON} -m torch.distributed.run \
+    --standalone \
+    --nproc_per_node=${num_gpus} \
+    --master_port=${master_port} \
+    src/pretrain.py \
+    --model_name_or_path ${model_name_or_path} \
+    --from_pretrained ${from_pretrained} \
+    --dataset_split ${dataset_split} \
+    --question_column ${question_column} \
+    --answer_column ${answer_column} \
+    --question_answer_sep "${question_answer_sep}" \
+    --max_seq_length ${max_seq_length} \
+    --eval_holdout_size ${eval_holdout_size} \
+    --num_proc ${num_proc} \
+    --output_dir ${output_dir} \
+    --run_name ${run_name} \
+    --do_train True \
+    --do_eval True \
+    --learning_rate ${learning_rate} \
+    --max_steps ${max_steps} \
+    --per_device_train_batch_size ${per_device_train_batch_size} \
+    --per_device_eval_batch_size ${per_device_eval_batch_size} \
+    --gradient_accumulation_steps ${gradient_accumulation_steps} \
+    --warmup_steps ${warmup_steps} \
+    --weight_decay ${weight_decay} \
+    --lr_scheduler_type cosine_with_min_lr \
+    --lr_scheduler_kwargs "{\"min_lr_rate\": ${min_lr_rate}}" \
+    --logging_steps ${logging_steps} \
+    --eval_strategy ${eval_strategy} \
+    --eval_steps ${eval_steps} \
+    --save_strategy ${save_strategy} \
+    --save_steps ${save_steps} \
+    --save_total_limit ${save_total_limit} \
+    --bf16 True \
+    --gradient_checkpointing ${gradient_checkpointing} \
+    --report_to wandb \
+    --remove_unused_columns False \
+    --project_name ${project_name} \
+    --seed ${seed} \
+    ${OPTIONAL_ARGS} \
+    2>&1 | tee "${output_file}"
+
+echo "[INFO] Finished: $run_name"

@@ -1,0 +1,95 @@
+# Causal LM Pretraining Sweep — Graph Reasoning Data
+# Dataset: data/graph/processed/{train,valid}.jsonl
+# Columns: question (masked from loss), answer (loss computed here)
+#
+# Usage: ./scripts/submit_pretrain.sh
+#        SWEEP_PARAMS_YAML=scripts/config/sweep_params_pretrain.yaml ./scripts/submit_pretrain.sh
+
+runs:
+  # ---------------------------------------------------------------------------
+  # Baseline: graph reasoning, Qwen2.5-0.5B from scratch, lr=1e-4
+  # ---------------------------------------------------------------------------
+  - RUN_TAG: "pretrain_Qwen2.5-0.5B_graph_lr1e-4"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/models/Qwen2.5-0.5B"
+    from_pretrained: "False"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/train.jsonl"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/valid.jsonl"
+    question_column: "question"
+    answer_column: "answer"
+    max_seq_length: 2048
+    learning_rate: 1e-4
+    max_steps: 5000
+    per_device_train_batch_size: 8
+    gradient_accumulation_steps: 8
+    warmup_steps: 200
+    weight_decay: 0.1
+    save_steps: 1000
+    eval_steps: 500
+    run_name_postfix: "graph"
+
+  # ---------------------------------------------------------------------------
+  # Fine-tune from pretrained checkpoint
+  # ---------------------------------------------------------------------------
+  # - RUN_TAG: "pretrain_Qwen2.5-0.5B_graph_ft_lr1e-4"
+  #   model_name_or_path: "/scratch/gpfs/CSES/ydong/models/Qwen2.5-0.5B"
+  #   from_pretrained: "True"
+  #   dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/train.jsonl"
+  #   eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/valid.jsonl"
+  #   question_column: "question"
+  #   answer_column: "answer"
+  #   max_seq_length: 2048
+  #   learning_rate: 1e-4
+  #   max_steps: 5000
+  #   per_device_train_batch_size: 8
+  #   gradient_accumulation_steps: 8
+  #   warmup_steps: 200
+  #   weight_decay: 0.1
+  #   save_steps: 1000
+  #   eval_steps: 500
+  #   gradient_checkpointing: "True"
+  #   run_name_postfix: "graph_ft"
+
+  # ---------------------------------------------------------------------------
+  # Lower learning rate sweep
+  # ---------------------------------------------------------------------------
+  # - RUN_TAG: "pretrain_Qwen2.5-0.5B_graph_lr3e-5"
+  #   model_name_or_path: "/scratch/gpfs/CSES/ydong/models/Qwen2.5-0.5B"
+  #   from_pretrained: "False"
+  #   dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/train.jsonl"
+  #   eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/valid.jsonl"
+  #   question_column: "question"
+  #   answer_column: "answer"
+  #   max_seq_length: 2048
+  #   learning_rate: 3e-5
+  #   max_steps: 5000
+  #   per_device_train_batch_size: 8
+  #   gradient_accumulation_steps: 8
+  #   warmup_steps: 200
+  #   weight_decay: 0.1
+  #   save_steps: 1000
+  #   eval_steps: 500
+  #   gradient_checkpointing: "True"
+  #   run_name_postfix: "graph_lr3e-5"
+
+  # ---------------------------------------------------------------------------
+  # More GPUs (4x) for larger batch
+  # ---------------------------------------------------------------------------
+  # - RUN_TAG: "pretrain_Qwen2.5-0.5B_graph_lr1e-4_4gpu"
+  #   model_name_or_path: "/scratch/gpfs/CSES/ydong/models/Qwen2.5-0.5B"
+  #   from_pretrained: "False"
+  #   dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/train.jsonl"
+  #   eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/valid.jsonl"
+  #   question_column: "question"
+  #   answer_column: "answer"
+  #   max_seq_length: 2048
+  #   learning_rate: 1e-4
+  #   max_steps: 5000
+  #   per_device_train_batch_size: 8
+  #   gradient_accumulation_steps: 4
+  #   warmup_steps: 200
+  #   weight_decay: 0.1
+  #   save_steps: 1000
+  #   eval_steps: 500
+  #   gradient_checkpointing: "True"
+  #   run_name_postfix: "graph_4gpu"
+  #   SBATCH_ARGS: "--gres=gpu:4"
