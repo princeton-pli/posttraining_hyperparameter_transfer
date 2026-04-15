@@ -23,6 +23,7 @@ from transformers import (
 )
 
 from components.arguments import ModelArguments, TrainingArguments
+from modeling_llama import LlamaForCausalLM as ScaledLlamaForCausalLM
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -252,8 +253,13 @@ def main():
     logger.info("Loading model: %s (from_pretrained=%s)", training_args.model_name_or_path, training_args.from_pretrained)
 
     attn_impl = "flash_attention_2"
+    use_custom_llama = "llama" in training_args.model_name_or_path.lower()
+    if use_custom_llama:
+        logger.info("Detected llama model — using custom LlamaForCausalLM from modeling_llama.py")
+
     if training_args.from_pretrained:
-        model = AutoModelForCausalLM.from_pretrained(
+        model_cls = ScaledLlamaForCausalLM if use_custom_llama else AutoModelForCausalLM
+        model = model_cls.from_pretrained(
             training_args.model_name_or_path,
             torch_dtype=torch.bfloat16,
             attn_implementation=attn_impl,
@@ -271,7 +277,8 @@ def main():
         config.depth_alpha = model_args.depth_alpha
         config.base_num_hidden_layers = model_args.base_num_hidden_layers
         config.base_hidden_size = model_args.base_hidden_size
-        model = AutoModelForCausalLM.from_config(config)
+        model_cls = ScaledLlamaForCausalLM if use_custom_llama else AutoModelForCausalLM
+        model = model_cls.from_config(config)
 
     model.resize_token_embeddings(len(tokenizer))
 

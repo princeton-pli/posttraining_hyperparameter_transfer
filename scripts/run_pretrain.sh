@@ -15,8 +15,8 @@
 module load proxy/default
 set -eo pipefail
 export WANDB_MODE="online"
-export HF_HUB_OFFLINE=1
-export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
+#export HF_HUB_OFFLINE=1
+#export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
 
 # ============================================================================
 # PATHS AND SETUP
@@ -35,8 +35,8 @@ master_port=${master_port:-$(${PYTHON} -c 'import socket; s=socket.socket(); s.b
 # MODEL
 # ============================================================================
 
-model_name_or_path=${model_name_or_path:-"Qwen/Qwen2.5-0.5B"}
-tokenizer_name_or_path=${tokenizer_name_or_path:-""}
+model_name_or_path=${model_name_or_path:-"llama"}
+tokenizer_name_or_path=${tokenizer_name_or_path:-"meta-llama/Llama-3.2-1B"}
 from_pretrained=${from_pretrained:-False}
 num_hidden_layers=${num_hidden_layers:-""}
 resume_from_checkpoint=${resume_from_checkpoint:-""}
