@@ -10,7 +10,7 @@ runs:
   # Baseline: graph reasoning, Qwen2.5-0.5B from scratch, lr=1e-4
   # ---------------------------------------------------------------------------
   - RUN_TAG: "pretrain_Qwen2.5-0.5B_graph_lr1e-4"
-    model_name_or_path: "/scratch/gpfs/CSES/ydong/models/Qwen2.5-0.5B"
+    model_name_or_path: "Qwen/Qwen2.5-0.5B"
     from_pretrained: "False"
     dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/train.jsonl"
     eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/valid.jsonl"

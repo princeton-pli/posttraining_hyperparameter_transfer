@@ -5,6 +5,27 @@ from transformers import TrainingArguments as HFTrainingArguments
 
 
 @dataclass
+class ModelArguments:
+    """Arguments for the model."""
+
+    proper_scaling: bool = field(
+        default=True,
+        metadata={"help": "Use proper scaling for the model."},
+    )
+    base_num_hidden_layers: int = field(
+        default=24,
+        metadata={"help": "Base number of hidden layers for proper scaling."},
+    )
+    base_hidden_size: int = field(
+        default=512,
+        metadata={"help": "Base hidden size for proper scaling."},
+    )
+    depth_alpha: float = field(
+        default=1.0,
+        metadata={"help": "Alpha for the depth scaling."},
+    )
+
+@dataclass
 class TrainingArguments(HFTrainingArguments):
 
     seed: Optional[int] = field(
@@ -30,6 +51,111 @@ class TrainingArguments(HFTrainingArguments):
     save_safetensors: Optional[bool] = field(
         default=False,
         metadata={"help": "Save model in safetensors format."},
+    )
+
+    # -- Model --
+    model_name_or_path: str = field(
+        default="",
+        metadata={"help": "Path or HF hub name of the model config / checkpoint."},
+    )
+
+    tokenizer_name_or_path: Optional[str] = field(
+        default=None,
+        metadata={"help": "Tokenizer path. Defaults to model_name_or_path."},
+    )
+
+    from_pretrained: bool = field(
+        default=False,
+        metadata={"help": "Load pretrained weights. If False, train from scratch with model config."},
+    )
+
+    num_hidden_layers: int = field(
+        default=-1,
+        metadata={"help": "Override num_hidden_layers in config (only used when from_pretrained=False)."},
+    )
+
+    # -- Dataset --
+    dataset_path: Optional[str] = field(
+        default=None,
+        metadata={
+            "help": (
+                "Path to a local JSONL file (or directory saved with save_to_disk). "
+                "When set, dataset_name is ignored."
+            )
+        },
+    )
+
+    dataset_name: Optional[str] = field(
+        default=None,
+        metadata={"help": "HuggingFace dataset identifier."},
+    )
+
+    dataset_config: Optional[str] = field(
+        default=None,
+        metadata={"help": "Dataset configuration name (e.g. 'default')."},
+    )
+
+    dataset_split: str = field(
+        default="train",
+        metadata={"help": "Dataset split to use for training."},
+    )
+
+    # -- Column config --
+    text_column: Optional[str] = field(
+        default=None,
+        metadata={
+            "help": (
+                "Column containing plain text to train on. "
+                "Mutually exclusive with question_column / answer_column."
+            )
+        },
+    )
+
+    question_column: Optional[str] = field(
+        default="question",
+        metadata={"help": "Column for the question / prompt (used when text_column is None)."},
+    )
+
+    answer_column: Optional[str] = field(
+        default="answer",
+        metadata={"help": "Column for the answer / completion (used when text_column is None)."},
+    )
+
+    question_answer_sep: str = field(
+        default="\n",
+        metadata={"help": "Separator inserted between question and answer when concatenating."},
+    )
+
+    # -- Tokenization / sequence length --
+    max_seq_length: int = field(
+        default=2048,
+        metadata={"help": "Maximum packed sequence length fed to the model."},
+    )
+
+    train_tokenized_cache: Optional[str] = field(
+        default=None,
+        metadata={"help": "Directory to cache tokenized training dataset (Arrow format)."},
+    )
+
+    eval_tokenized_cache: Optional[str] = field(
+        default=None,
+        metadata={"help": "Directory to cache tokenized eval dataset (Arrow format)."},
+    )
+
+    # -- Eval --
+    eval_holdout_size: int = field(
+        default=0,
+        metadata={"help": "Number of examples held out for evaluation (0 = no eval)."},
+    )
+
+    eval_dataset_path: Optional[str] = field(
+        default=None,
+        metadata={"help": "Path to a separate JSONL / Arrow eval dataset."},
+    )
+
+    num_proc: int = field(
+        default=0,
+        metadata={"help": "Number of processes for dataset map operations (0 = use cpu_count up to 8)."},
     )
 
 

@@ -9,7 +9,7 @@ runs:
   # Baseline: graph reasoning, Qwen2.5-Math-1.5B-Instruct
   # ---------------------------------------------------------------------------
   - RUN_TAG: "grpo_qwen2.5math_1.5b_graph_lr1e-6_ng8"
-    model_name_or_path: "/scratch/gpfs/CSES/ydong/models/Qwen2.5-Math-1.5B-Instruct"
+    model_name_or_path: "Qwen/Qwen2.5-Math-1.5B-Instruct"
     dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/train.jsonl"
     prompt_column: "question"
     solution_column: "answer"

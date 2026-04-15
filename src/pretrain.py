@@ -11,9 +11,6 @@ Supports:
 
 import os
 import logging
-from dataclasses import dataclass, field
-from typing import Optional
-
 import torch
 from datasets import load_dataset, load_from_disk
 from transformers import (
@@ -25,122 +22,10 @@ from transformers import (
     set_seed,
 )
 
-from components.arguments import TrainingArguments
+from components.arguments import ModelArguments, TrainingArguments
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-
-# =============================================================================
-# Arguments
-# =============================================================================
-
-@dataclass
-class PretrainArguments:
-    """Arguments for the pretraining script."""
-
-    model_name_or_path: str = field(
-        metadata={"help": "Path or HF hub name of the model config / checkpoint."},
-    )
-
-    tokenizer_name_or_path: Optional[str] = field(
-        default=None,
-        metadata={"help": "Tokenizer path. Defaults to model_name_or_path."},
-    )
-
-    from_pretrained: bool = field(
-        default=False,
-        metadata={"help": "Load pretrained weights. If False, train from scratch with model config."},
-    )
-
-    num_hidden_layers: int = field(
-        default=-1,
-        metadata={"help": "Override num_hidden_layers in config (only used when from_pretrained=False)."},
-    )
-
-    # -- Dataset --
-    dataset_path: Optional[str] = field(
-        default=None,
-        metadata={
-            "help": (
-                "Path to a local JSONL file (or directory saved with save_to_disk). "
-                "When set, dataset_name is ignored."
-            )
-        },
-    )
-
-    dataset_name: Optional[str] = field(
-        default=None,
-        metadata={"help": "HuggingFace dataset identifier."},
-    )
-
-    dataset_config: Optional[str] = field(
-        default=None,
-        metadata={"help": "Dataset configuration name (e.g. 'default')."},
-    )
-
-    dataset_split: str = field(
-        default="train",
-        metadata={"help": "Dataset split to use for training."},
-    )
-
-    # -- Column config --
-    text_column: Optional[str] = field(
-        default=None,
-        metadata={
-            "help": (
-                "Column containing plain text to train on. "
-                "Mutually exclusive with question_column / answer_column."
-            )
-        },
-    )
-
-    question_column: Optional[str] = field(
-        default="question",
-        metadata={"help": "Column for the question / prompt (used when text_column is None)."},
-    )
-
-    answer_column: Optional[str] = field(
-        default="answer",
-        metadata={"help": "Column for the answer / completion (used when text_column is None)."},
-    )
-
-    question_answer_sep: str = field(
-        default="\n",
-        metadata={"help": "Separator inserted between question and answer when concatenating."},
-    )
-
-    # -- Tokenization / sequence length --
-    max_seq_length: int = field(
-        default=2048,
-        metadata={"help": "Maximum packed sequence length fed to the model."},
-    )
-
-    train_tokenized_cache: Optional[str] = field(
-        default=None,
-        metadata={"help": "Directory to cache tokenized training dataset (Arrow format)."},
-    )
-
-    eval_tokenized_cache: Optional[str] = field(
-        default=None,
-        metadata={"help": "Directory to cache tokenized eval dataset (Arrow format)."},
-    )
-
-    # -- Eval --
-    eval_holdout_size: int = field(
-        default=0,
-        metadata={"help": "Number of examples held out for evaluation (0 = no eval)."},
-    )
-
-    eval_dataset_path: Optional[str] = field(
-        default=None,
-        metadata={"help": "Path to a separate JSONL / Arrow eval dataset."},
-    )
-
-    num_proc: int = field(
-        default=0,
-        metadata={"help": "Number of processes for dataset map operations (0 = use cpu_count up to 8)."},
-    )
 
 
 # =============================================================================
@@ -206,7 +91,7 @@ class GroupingCollator:
 # Dataset preparation
 # =============================================================================
 
-def _tokenize_raw(raw_dataset, tokenizer, data_args: PretrainArguments, num_proc: int):
+def _tokenize_raw(raw_dataset, tokenizer, data_args: TrainingArguments, num_proc: int):
     """Tokenize raw examples into per-document token IDs with EOS appended.
 
     When using question+answer columns, also stores prefix_len (number of
@@ -251,7 +136,7 @@ def _tokenize_raw(raw_dataset, tokenizer, data_args: PretrainArguments, num_proc
     )
 
 
-def _load_raw(data_args: PretrainArguments):
+def _load_raw(data_args: TrainingArguments):
     """Load the raw (untokenized) dataset."""
     if data_args.dataset_path:
         # Try load_from_disk first (Arrow format), fall back to JSONL
@@ -277,7 +162,7 @@ def _load_raw(data_args: PretrainArguments):
     raise ValueError("Must specify either --dataset_path or --dataset_name.")
 
 
-def prepare_datasets(data_args: PretrainArguments, tokenizer):
+def prepare_datasets(data_args: TrainingArguments, tokenizer):
     """Load, (optionally cache-)tokenize, and split into train / eval."""
     num_proc = data_args.num_proc or min(os.cpu_count() or 1, 8)
 
@@ -302,7 +187,7 @@ def prepare_datasets(data_args: PretrainArguments, tokenizer):
 
     elif data_args.eval_dataset_path:
         # Explicit eval file
-        eval_data_args = PretrainArguments.__new__(PretrainArguments)
+        eval_data_args = TrainingArguments.__new__(TrainingArguments)
         eval_data_args.__dict__.update(data_args.__dict__)
         eval_data_args.dataset_path = data_args.eval_dataset_path
         eval_data_args.dataset_name = None
@@ -331,8 +216,8 @@ def prepare_datasets(data_args: PretrainArguments, tokenizer):
 # =============================================================================
 
 def main():
-    parser = HfArgumentParser((PretrainArguments, TrainingArguments))
-    pretrain_args, training_args = parser.parse_args_into_dataclasses()
+    parser = HfArgumentParser((ModelArguments, TrainingArguments))
+    model_args, training_args = parser.parse_args_into_dataclasses()
 
     os.makedirs(training_args.output_dir, exist_ok=True)
     set_seed(training_args.seed)
@@ -350,7 +235,7 @@ def main():
     # -------------------------------------------------------------------------
     # Tokenizer
     # -------------------------------------------------------------------------
-    tok_path = pretrain_args.tokenizer_name_or_path or pretrain_args.model_name_or_path
+    tok_path = training_args.tokenizer_name_or_path or training_args.model_name_or_path
     logger.info("Loading tokenizer from: %s", tok_path)
     tokenizer = AutoTokenizer.from_pretrained(tok_path, use_fast=True)
     if tokenizer.pad_token is None:
@@ -359,25 +244,33 @@ def main():
     # -------------------------------------------------------------------------
     # Dataset
     # -------------------------------------------------------------------------
-    train_dataset, eval_dataset = prepare_datasets(pretrain_args, tokenizer)
+    train_dataset, eval_dataset = prepare_datasets(training_args, tokenizer)
 
     # -------------------------------------------------------------------------
     # Model
     # -------------------------------------------------------------------------
-    logger.info("Loading model: %s (from_pretrained=%s)", pretrain_args.model_name_or_path, pretrain_args.from_pretrained)
+    logger.info("Loading model: %s (from_pretrained=%s)", training_args.model_name_or_path, training_args.from_pretrained)
 
     attn_impl = "flash_attention_2"
-    if pretrain_args.from_pretrained:
+    if training_args.from_pretrained:
         model = AutoModelForCausalLM.from_pretrained(
-            pretrain_args.model_name_or_path,
+            training_args.model_name_or_path,
             torch_dtype=torch.bfloat16,
             attn_implementation=attn_impl,
         )
+        model.config.proper_scaling = model_args.proper_scaling
+        model.config.depth_alpha = model_args.depth_alpha
+        model.config.base_num_hidden_layers = model_args.base_num_hidden_layers
+        model.config.base_hidden_size = model_args.base_hidden_size
     else:
-        config = AutoConfig.from_pretrained(pretrain_args.model_name_or_path)
-        if pretrain_args.num_hidden_layers > 0:
-            config.num_hidden_layers = pretrain_args.num_hidden_layers
+        config = AutoConfig.from_pretrained(training_args.model_name_or_path)
+        if training_args.num_hidden_layers > 0:
+            config.num_hidden_layers = training_args.num_hidden_layers
         config._attn_implementation = attn_impl
+        config.proper_scaling = model_args.proper_scaling
+        config.depth_alpha = model_args.depth_alpha
+        config.base_num_hidden_layers = model_args.base_num_hidden_layers
+        config.base_hidden_size = model_args.base_hidden_size
         model = AutoModelForCausalLM.from_config(config)
 
     model.resize_token_embeddings(len(tokenizer))
@@ -395,7 +288,7 @@ def main():
     # -------------------------------------------------------------------------
     # Collator
     # -------------------------------------------------------------------------
-    collator = GroupingCollator(max_seq_len=pretrain_args.max_seq_length)
+    collator = GroupingCollator(max_seq_len=training_args.max_seq_length)
 
     # -------------------------------------------------------------------------
     # Eval strategy
@@ -442,10 +335,6 @@ def main():
     # -------------------------------------------------------------------------
     # Log all config values for reproducibility
     # -------------------------------------------------------------------------
-    from dataclasses import fields as dc_fields
-    for label, args_obj in [("Pretrain", pretrain_args)]:
-        vals = " | ".join(f"{f.name}={getattr(args_obj, f.name)}" for f in dc_fields(args_obj))
-        logger.info("[%s] %s", label, vals)
     logger.info(
         "[Training] lr=%s bs=%d grad_acc=%d epochs=%s warmup=%s wd=%s seed=%d max_steps=%d",
         training_args.learning_rate,
