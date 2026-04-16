@@ -76,7 +76,9 @@ class ScaledLinear(nn.Module):
 
     def forward(self, x):
         if self.proper_scaling:
-            return self.width_scaling_factor * self.linear(x)
+            # return self.width_scaling_factor * self.linear(x)
+            # The prefactor for linear layer is 1
+            return self.linear(x)
         return self.linear(x)
 
 
@@ -390,18 +392,20 @@ class LlamaPreTrainedModel(PreTrainedModel):
         "attentions": LlamaAttention,
     }
 
-    def test_init_weights(self, module):
-        # TODO: update with proper scaling with fan-in and fan-out
+    def _init_weights(self, module):
         std = self.config.initializer_range
+
         if isinstance(module, ScaledLinear):
+            std = std * module.width_scaling_factor
             module.linear.weight.data.normal_(mean=0.0, std=std)
-            if module.linear.bias is not None:
-                module.linear.bias.data.zero_()
+            # if module.linear.bias is not None:
+            #    module.linear.bias.data.zero_()
         elif isinstance(module, nn.Linear):
             module.weight.data.normal_(mean=0.0, std=std)
             if module.bias is not None:
                 module.bias.data.zero_()
         elif isinstance(module, nn.Embedding):
+            std = std * self.config.base_hidden_size / module.weight.data.shape[-1]
             module.weight.data.normal_(mean=0.0, std=std)
             if module.padding_idx is not None:
                 module.weight.data[module.padding_idx].zero_()
@@ -492,7 +496,7 @@ class LlamaForCausalLM(LlamaPreTrainedModel, GenerationMixin):
         self.model = LlamaModel(config)
         self.vocab_size = config.vocab_size
         self.lm_head = ScaledLinear(config.hidden_size, config.vocab_size, bias=False, config=config, base_fan_in=getattr(config, "base_hidden_size", config.hidden_size))
-
+        self.config = config
         # Initialize weights and apply final processing
         self.post_init()
 
@@ -540,7 +544,8 @@ class LlamaForCausalLM(LlamaPreTrainedModel, GenerationMixin):
         hidden_states = outputs.last_hidden_state
         # Only compute necessary logits, and do not upcast them to float if we are not computing the loss
         slice_indices = slice(-logits_to_keep, None) if isinstance(logits_to_keep, int) else logits_to_keep
-        logits = self.lm_head(hidden_states[:, slice_indices, :])
+        width_scaling_factor = self.config.base_hidden_size / self.config.hidden_size
+        logits = self.lm_head(hidden_states[:, slice_indices, :] * width_scaling_factor)
 
         loss = None
         if labels is not None:

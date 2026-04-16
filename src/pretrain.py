@@ -23,7 +23,7 @@ from transformers import (
 )
 
 from components.arguments import ModelArguments, TrainingArguments
-from modeling_llama import LlamaForCausalLM as ScaledLlamaForCausalLM
+from modeling_llama import LlamaForCausalLM as ScaledLlamaForCausalLM, ScaledLinear
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -86,6 +86,57 @@ class GroupingCollator:
             "max_length_q": max_len,
             "max_length_k": max_len,
         }
+
+
+# =============================================================================
+# Trainer with per-layer-type learning rate scaling
+# =============================================================================
+
+class ScaledLRTrainer(Trainer):
+    """Trainer that applies a lower LR to ScaledLinear parameters.
+
+    ScaledLinear weights get lr * (base_hidden_size / hidden_size); all other
+    parameters use the base lr unchanged.
+    """
+
+    def create_optimizer(self):
+        model = self.model
+        config = model.config
+        base_hidden = getattr(config, "base_hidden_size", config.hidden_size)
+        lr_scale = base_hidden / config.hidden_size
+
+        scaled_param_ids = {
+            id(p)
+            for m in model.modules()
+            if isinstance(m, ScaledLinear)
+            for p in m.parameters()
+        }
+
+        decay_names = set(self.get_decay_parameter_names(model))
+        scaled_decay, scaled_no_decay, base_decay, base_no_decay = [], [], [], []
+        for name, param in model.named_parameters():
+            if not param.requires_grad:
+                continue
+            in_scaled = id(param) in scaled_param_ids
+            has_decay = name in decay_names
+            if in_scaled:
+                (scaled_decay if has_decay else scaled_no_decay).append(param)
+            else:
+                (base_decay if has_decay else base_no_decay).append(param)
+
+        lr = self.args.learning_rate
+        wd = self.args.weight_decay
+        param_groups = [
+            {"params": scaled_decay,    "lr": lr * lr_scale, "weight_decay": wd},
+            {"params": scaled_no_decay, "lr": lr * lr_scale, "weight_decay": 0.0},
+            {"params": base_decay,      "lr": lr,            "weight_decay": wd},
+            {"params": base_no_decay,   "lr": lr,            "weight_decay": 0.0},
+        ]
+        param_groups = [g for g in param_groups if g["params"]]
+
+        optimizer_cls, optimizer_kwargs = self.get_optimizer_cls_and_kwargs(self.args)
+        self.optimizer = optimizer_cls(param_groups, **optimizer_kwargs)
+        return self.optimizer
 
 
 # =============================================================================
@@ -268,6 +319,7 @@ def main():
         model.config.depth_alpha = model_args.depth_alpha
         model.config.base_num_hidden_layers = model_args.base_num_hidden_layers
         model.config.base_hidden_size = model_args.base_hidden_size
+        config = model.config
     else:
         config_name = "meta-llama/Llama-3.2-1B" if use_custom_scaling else training_args.model_name_or_path
         config = AutoConfig.from_pretrained(config_name)
@@ -310,7 +362,7 @@ def main():
     # -------------------------------------------------------------------------
     # Trainer
     # -------------------------------------------------------------------------
-    trainer = Trainer(
+    trainer = ScaledLRTrainer(
         model=model,
         args=training_args,
         train_dataset=train_dataset,
