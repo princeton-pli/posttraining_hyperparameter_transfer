@@ -41,25 +41,25 @@ from transformers.modeling_rope_utils import ROPE_INIT_FUNCTIONS, dynamic_rope_u
 from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS, PreTrainedModel
 from transformers.processing_utils import Unpack
 from transformers.utils import TransformersKwargs, auto_docstring, can_return_tuple, logging
-# from transformers.utils.generic import maybe_autocast, merge_with_config_defaults
+from transformers.utils.generic import maybe_autocast, merge_with_config_defaults
 from transformers.utils.output_capturing import capture_outputs
 from transformers.models.llama.configuration_llama import LlamaConfig
 from functools import wraps
 from transformers.utils.generic import maybe_autocast
 
-try:
-    from transformers.utils.generic import merge_with_config_defaults
-except ImportError:
-    def merge_with_config_defaults(func):
-        @wraps(func)
-        def wrapper(self, *args, **kwargs):
-            if kwargs.get("use_cache") is None and hasattr(self, "config"):
-                use_cache = getattr(self.config, "use_cache", None)
-                if getattr(self, "gradient_checkpointing", False) and self.training and use_cache:
-                    use_cache = False
-                kwargs["use_cache"] = use_cache
-            return func(self, *args, **kwargs)
-        return wrapper
+# try:
+#     from transformers.utils.generic import merge_with_config_defaults
+# except ImportError:
+#     def merge_with_config_defaults(func):
+#         @wraps(func)
+#         def wrapper(self, *args, **kwargs):
+#             if kwargs.get("use_cache") is None and hasattr(self, "config"):
+#                 use_cache = getattr(self.config, "use_cache", None)
+#                 if getattr(self, "gradient_checkpointing", False) and self.training and use_cache:
+#                     use_cache = False
+#                 kwargs["use_cache"] = use_cache
+#             return func(self, *args, **kwargs)
+#         return wrapper
 
 
 logger = logging.get_logger(__name__)

@@ -253,12 +253,12 @@ def main():
     logger.info("Loading model: %s (from_pretrained=%s)", training_args.model_name_or_path, training_args.from_pretrained)
 
     attn_impl = "flash_attention_2"
-    use_custom_llama = "llama" in training_args.model_name_or_path.lower()
-    if use_custom_llama:
+    use_custom_scaling = ("llama" == training_args.model_name_or_path.lower())
+    if use_custom_scaling:
         logger.info("Detected llama model — using custom LlamaForCausalLM from modeling_llama.py")
 
     if training_args.from_pretrained:
-        model_cls = ScaledLlamaForCausalLM if use_custom_llama else AutoModelForCausalLM
+        model_cls = ScaledLlamaForCausalLM if use_custom_scaling else AutoModelForCausalLM
         model = model_cls.from_pretrained(
             training_args.model_name_or_path,
             torch_dtype=torch.bfloat16,
@@ -269,7 +269,8 @@ def main():
         model.config.base_num_hidden_layers = model_args.base_num_hidden_layers
         model.config.base_hidden_size = model_args.base_hidden_size
     else:
-        config = AutoConfig.from_pretrained(training_args.model_name_or_path)
+        config_name = "meta-llama/Llama-3.2-1B" if use_custom_scaling else training_args.model_name_or_path
+        config = AutoConfig.from_pretrained(config_name)
         if training_args.num_hidden_layers > 0:
             config.num_hidden_layers = training_args.num_hidden_layers
         config._attn_implementation = attn_impl
@@ -277,8 +278,10 @@ def main():
         config.depth_alpha = model_args.depth_alpha
         config.base_num_hidden_layers = model_args.base_num_hidden_layers
         config.base_hidden_size = model_args.base_hidden_size
-        model_cls = ScaledLlamaForCausalLM if use_custom_llama else AutoModelForCausalLM
-        model = model_cls.from_config(config)
+        if use_custom_scaling:
+            model = ScaledLlamaForCausalLM(config)
+        else:
+            model = AutoModelForCausalLM.from_config(config)
 
     model.resize_token_embeddings(len(tokenizer))
 

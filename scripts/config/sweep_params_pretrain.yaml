@@ -10,7 +10,7 @@ runs:
   # Baseline: graph reasoning, Qwen2.5-0.5B from scratch, lr=1e-4
   # ---------------------------------------------------------------------------
   - RUN_TAG: "pretrain_Qwen2.5-0.5B_graph_lr1e-4"
-    model_name_or_path: "Qwen/Qwen2.5-0.5B"
+    model_name_or_path: "llama"
     from_pretrained: "False"
     dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/train.jsonl"
     eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/valid.jsonl"
@@ -19,8 +19,7 @@ runs:
     max_seq_length: 2048
     learning_rate: 1e-4
     max_steps: 5000
-    per_device_train_batch_size: 8
-    gradient_accumulation_steps: 8
+    per_device_train_batch_size: 16
     warmup_steps: 200
     weight_decay: 0.1
     save_steps: 1000
