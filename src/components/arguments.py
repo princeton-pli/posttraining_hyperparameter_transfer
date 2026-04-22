@@ -20,9 +20,17 @@ class ModelArguments:
         default=512,
         metadata={"help": "Base hidden size for proper scaling."},
     )
+    base_intermediate_size: Optional[int] = field(
+        default=None,
+        metadata={"help": "Base intermediate size for CompleteP hidden-matrix scaling."},
+    )
     depth_alpha: float = field(
         default=1.0,
         metadata={"help": "Alpha for the depth scaling."},
+    )
+    output_mult: float = field(
+        default=1.0,
+        metadata={"help": "Constant CompleteP LM-head output multiplier."},
     )
 
 @dataclass

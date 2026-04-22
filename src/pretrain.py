@@ -148,7 +148,7 @@ def build_completep_adamw_param_groups(
                     group_name=f"hidden_matrix:{module_name}.linear.weight",
                 )
                 add_group(
-                    module.bias,
+                    getattr(module, "bias", None),
                     lr=lr_base * residual_depth_lr,
                     wd=0.0,
                     eps=residual_eps,
@@ -231,7 +231,55 @@ def build_completep_adamw_param_groups(
     return groups
 
 
-class CompletePTrainer(Trainer):
+class ScaledLRTrainer(Trainer):
+    """Trainer that applies the legacy width-scaled LR to ScaledLinear parameters."""
+
+    def create_optimizer(self):
+        if self.optimizer is not None:
+            return self.optimizer
+
+        model = self.model
+        scaled_param_ids = {
+            id(param)
+            for module in model.modules()
+            if isinstance(module, ScaledLinear)
+            for param in module.parameters()
+        }
+        if not scaled_param_ids:
+            return super().create_optimizer()
+
+        config = model.config
+        base_hidden = getattr(config, "base_hidden_size", config.hidden_size)
+        lr_scale = base_hidden / config.hidden_size
+
+        decay_names = set(self.get_decay_parameter_names(model))
+        scaled_decay, scaled_no_decay, base_decay, base_no_decay = [], [], [], []
+        for name, param in model.named_parameters():
+            if not param.requires_grad:
+                continue
+            in_scaled = id(param) in scaled_param_ids
+            has_decay = name in decay_names
+            if in_scaled:
+                (scaled_decay if has_decay else scaled_no_decay).append(param)
+            else:
+                (base_decay if has_decay else base_no_decay).append(param)
+
+        lr = self.args.learning_rate
+        wd = self.args.weight_decay
+        param_groups = [
+            {"params": scaled_decay, "lr": lr * lr_scale, "weight_decay": wd},
+            {"params": scaled_no_decay, "lr": lr * lr_scale, "weight_decay": 0.0},
+            {"params": base_decay, "lr": lr, "weight_decay": wd},
+            {"params": base_no_decay, "lr": lr, "weight_decay": 0.0},
+        ]
+        param_groups = [group for group in param_groups if group["params"]]
+
+        optimizer_cls, optimizer_kwargs = self.get_optimizer_cls_and_kwargs(self.args)
+        self.optimizer = optimizer_cls(param_groups, **optimizer_kwargs)
+        return self.optimizer
+
+
+class CompletePTrainer(ScaledLRTrainer):
     def create_optimizer(self):
         if self.optimizer is not None:
             return self.optimizer
@@ -256,6 +304,54 @@ class CompletePTrainer(Trainer):
         optimizer_kwargs.pop("weight_decay", None)
         self.optimizer = optimizer_cls(param_groups, **optimizer_kwargs)
         return self.optimizer
+
+
+def configure_custom_llama_config(config, model_args: ModelArguments):
+    config.proper_scaling = bool(model_args.proper_scaling)
+    config.depth_alpha = float(model_args.depth_alpha)
+    config.base_num_hidden_layers = int(model_args.base_num_hidden_layers)
+    config.base_hidden_size = int(model_args.base_hidden_size)
+
+    if config.proper_scaling:
+        config.beta0 = 1.0
+        config.tie_word_embeddings = False
+        config.attention_scale_exp = 1.0
+        config.base_intermediate_size = int(
+            getattr(model_args, "base_intermediate_size", None) or config.intermediate_size
+        )
+        config.output_mult = float(getattr(model_args, "output_mult", 1.0))
+    return config
+
+
+def get_lm_head_weight_and_bias(lm_head):
+    weight = lm_head.weight if hasattr(lm_head, "weight") else lm_head.linear.weight
+    bias = getattr(lm_head, "bias", None)
+    if bias is None and hasattr(lm_head, "linear"):
+        bias = lm_head.linear.bias
+    return weight, bias
+
+
+def convert_lm_head_to_completep(model):
+    if isinstance(model.lm_head, CompletePLMHead):
+        return
+
+    old_lm_head = model.lm_head
+    old_weight, old_bias = get_lm_head_weight_and_bias(old_lm_head)
+    new_lm_head = CompletePLMHead(
+        model.config.hidden_size,
+        model.config.vocab_size,
+        bias=old_bias is not None,
+        config=model.config,
+    ).to(device=old_weight.device, dtype=old_weight.dtype)
+
+    with torch.no_grad():
+        rows_to_copy = min(old_weight.shape[0], new_lm_head.weight.shape[0])
+        new_lm_head.weight[:rows_to_copy].copy_(old_weight[:rows_to_copy])
+        if old_bias is not None and new_lm_head.bias is not None:
+            bias_rows_to_copy = min(old_bias.shape[0], new_lm_head.bias.shape[0])
+            new_lm_head.bias[:bias_rows_to_copy].copy_(old_bias[:bias_rows_to_copy])
+
+    model.lm_head = new_lm_head
 
 
 # =============================================================================
@@ -423,44 +519,30 @@ def main():
     logger.info("Loading model: %s (from_pretrained=%s)", training_args.model_name_or_path, training_args.from_pretrained)
 
     use_custom_scaling = ("llama" == training_args.model_name_or_path.lower())
-    attn_impl = "eager" if use_custom_scaling else "flash_attention_2"
+    attn_impl = "flash_attention_2"
     if use_custom_scaling:
         logger.info("Detected llama model — using custom LlamaForCausalLM from modeling_llama.py")
 
     if training_args.from_pretrained:
         model_cls = ScaledLlamaForCausalLM if use_custom_scaling else AutoModelForCausalLM
-        model = model_cls.from_pretrained(
-            training_args.model_name_or_path,
-            torch_dtype=torch.bfloat16,
-            attn_implementation=attn_impl,
-        )
         if use_custom_scaling:
-            model.config.proper_scaling = bool(model_args.proper_scaling)
-            if model.config.proper_scaling:
-                model.config.depth_alpha = float(model_args.depth_alpha)
-                model.config.beta0 = 1.0
-                model.config.tie_word_embeddings = False
-                model.config.attention_scale_exp = 1.0
-                model.config.base_num_hidden_layers = int(model_args.base_num_hidden_layers)
-                model.config.base_hidden_size = int(model_args.base_hidden_size)
-                model.config.base_intermediate_size = int(
-                    getattr(model_args, "base_intermediate_size", None) or model.config.intermediate_size
-                )
-                model.config.output_mult = float(getattr(model_args, "output_mult", 1.0))
-                if not isinstance(model.lm_head, CompletePLMHead):
-                    old_lm_head = model.lm_head
-                    new_lm_head = CompletePLMHead(
-                        model.config.hidden_size,
-                        model.config.vocab_size,
-                        bias=old_lm_head.bias is not None,
-                        config=model.config,
-                    ).to(device=old_lm_head.weight.device, dtype=old_lm_head.weight.dtype)
-                    with torch.no_grad():
-                        rows_to_copy = min(old_lm_head.weight.shape[0], new_lm_head.weight.shape[0])
-                        new_lm_head.weight[:rows_to_copy].copy_(old_lm_head.weight[:rows_to_copy])
-                        if old_lm_head.bias is not None and new_lm_head.bias is not None:
-                            new_lm_head.bias[:rows_to_copy].copy_(old_lm_head.bias[:rows_to_copy])
-                    model.lm_head = new_lm_head
+            config = AutoConfig.from_pretrained(training_args.model_name_or_path)
+            config._attn_implementation = attn_impl
+            configure_custom_llama_config(config, model_args)
+            model = model_cls.from_pretrained(
+                training_args.model_name_or_path,
+                config=config,
+                torch_dtype=torch.bfloat16,
+                attn_implementation=attn_impl,
+            )
+            if bool(getattr(model.config, "proper_scaling", False)):
+                convert_lm_head_to_completep(model)
+        else:
+            model = model_cls.from_pretrained(
+                training_args.model_name_or_path,
+                torch_dtype=torch.bfloat16,
+                attn_implementation=attn_impl,
+            )
         model.config._attn_implementation = attn_impl
         config = model.config
     else:
@@ -470,18 +552,7 @@ def main():
             config.num_hidden_layers = training_args.num_hidden_layers
         config._attn_implementation = attn_impl
         if use_custom_scaling:
-            config.proper_scaling = bool(model_args.proper_scaling)
-            if config.proper_scaling:
-                config.depth_alpha = float(model_args.depth_alpha)
-                config.beta0 = 1.0
-                config.tie_word_embeddings = False
-                config.attention_scale_exp = 1.0
-                config.base_num_hidden_layers = int(model_args.base_num_hidden_layers)
-                config.base_hidden_size = int(model_args.base_hidden_size)
-                config.base_intermediate_size = int(
-                    getattr(model_args, "base_intermediate_size", None) or config.intermediate_size
-                )
-                config.output_mult = float(getattr(model_args, "output_mult", 1.0))
+            configure_custom_llama_config(config, model_args)
             model = ScaledLlamaForCausalLM(config)
         else:
             model = AutoModelForCausalLM.from_config(config)
@@ -526,7 +597,8 @@ def main():
     # -------------------------------------------------------------------------
     # Trainer
     # -------------------------------------------------------------------------
-    trainer_cls = CompletePTrainer if bool(getattr(model.config, "proper_scaling", False)) else Trainer
+    use_completep = use_custom_scaling and bool(getattr(model.config, "proper_scaling", False))
+    trainer_cls = CompletePTrainer if use_completep else ScaledLRTrainer
     trainer = trainer_cls(
         model=model,
         args=training_args,
