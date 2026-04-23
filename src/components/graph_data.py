@@ -701,10 +701,55 @@ def main() -> int:
     p.add_argument("--max_tries", type=int, default=18, help="Max attempts per example to meet constraints")
     p.add_argument("--seed", type=int, default=42, help="Random seed")
 
-    # Optional quality-of-life: also emit 'response' inline
-    p.add_argument("--add_response", default=True, action="store_true", help="Add 'response' field (steps + '### answer') to each example")
+    # Optional output fields. `question`, `answer`, `steps` are always written;
+    # everything else below is toggleable.
+    p.add_argument(
+        "--include_idx_to_symbol",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Include the idx_to_symbol mapping in each example.",
+    )
+    p.add_argument(
+        "--include_edges",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Include the edges list in each example.",
+    )
+    p.add_argument(
+        "--include_root",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Include the root node index in each example.",
+    )
+    p.add_argument(
+        "--include_target",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Include the target node index in each example.",
+    )
+    p.add_argument(
+        "--include_neg_target",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Include the neg_target node index in each example.",
+    )
+    p.add_argument(
+        "--include_response",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Include a 'response' field (steps + '### answer') in each example.",
+    )
 
     args = p.parse_args()
+
+    required_fields = {"question", "answer", "steps"}
+    optional_field_toggles = {
+        "idx_to_symbol": args.include_idx_to_symbol,
+        "edges": args.include_edges,
+        "root": args.include_root,
+        "target": args.include_target,
+        "neg_target": args.include_neg_target,
+    }
     rng = random.Random(args.seed)
 
     # Fixed generation defaults to keep only two user-facing knobs.
@@ -719,7 +764,7 @@ def main() -> int:
         depth_balance_strength=0.95,
         depth_balance_power=2.0,
         depth_cap_power=2.0,
-        per_depth_target_count=8,
+        per_depth_target_count=6,
         depth_target_family_count=4,
     )
 
@@ -803,7 +848,11 @@ def main() -> int:
                     pb.update(1)
                 continue
 
-            if args.add_response:
+            for field_name, enabled in optional_field_toggles.items():
+                if not enabled:
+                    ex.pop(field_name, None)
+
+            if args.include_response:
                 steps = ex.get("steps", []) or []
                 answer = ex.get("answer", "").strip()
                 response_parts = []
@@ -812,6 +861,11 @@ def main() -> int:
                 if answer:
                     response_parts.append(f"### {answer}")
                 ex["response"] = "\n".join([p for p in response_parts if p])
+
+            missing_required = required_fields - ex.keys()
+            assert not missing_required, (
+                f"Generated example is missing required fields: {sorted(missing_required)}"
+            )
 
             data.append(ex)
             if pb:
@@ -830,7 +884,7 @@ def main() -> int:
     for split, count in splits.items():
         print(f"Generating split '{split}' with {count} examples...")
         data = gen_split(count, split)
-        out_path = out_dir / f"prosqa_min_depth{args.min_depth}_per_depth_target{gen_defaults['per_depth_target_count']}_nodes{args.graph_nodes}_split.json"
+        out_path = out_dir / f"prosqa_min_depth{args.min_depth}_per_depth_target{gen_defaults['per_depth_target_count']}_nodes{args.graph_nodes}_{split}.json"
         with out_path.open("w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
         print(f"[saved] {out_path} ({len(data)} examples)")

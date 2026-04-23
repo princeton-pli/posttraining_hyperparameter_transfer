@@ -231,55 +231,7 @@ def build_completep_adamw_param_groups(
     return groups
 
 
-class ScaledLRTrainer(Trainer):
-    """Trainer that applies the legacy width-scaled LR to ScaledLinear parameters."""
-
-    def create_optimizer(self):
-        if self.optimizer is not None:
-            return self.optimizer
-
-        model = self.model
-        scaled_param_ids = {
-            id(param)
-            for module in model.modules()
-            if isinstance(module, ScaledLinear)
-            for param in module.parameters()
-        }
-        if not scaled_param_ids:
-            return super().create_optimizer()
-
-        config = model.config
-        base_hidden = getattr(config, "base_hidden_size", config.hidden_size)
-        lr_scale = base_hidden / config.hidden_size
-
-        decay_names = set(self.get_decay_parameter_names(model))
-        scaled_decay, scaled_no_decay, base_decay, base_no_decay = [], [], [], []
-        for name, param in model.named_parameters():
-            if not param.requires_grad:
-                continue
-            in_scaled = id(param) in scaled_param_ids
-            has_decay = name in decay_names
-            if in_scaled:
-                (scaled_decay if has_decay else scaled_no_decay).append(param)
-            else:
-                (base_decay if has_decay else base_no_decay).append(param)
-
-        lr = self.args.learning_rate
-        wd = self.args.weight_decay
-        param_groups = [
-            {"params": scaled_decay, "lr": lr * lr_scale, "weight_decay": wd},
-            {"params": scaled_no_decay, "lr": lr * lr_scale, "weight_decay": 0.0},
-            {"params": base_decay, "lr": lr, "weight_decay": wd},
-            {"params": base_no_decay, "lr": lr, "weight_decay": 0.0},
-        ]
-        param_groups = [group for group in param_groups if group["params"]]
-
-        optimizer_cls, optimizer_kwargs = self.get_optimizer_cls_and_kwargs(self.args)
-        self.optimizer = optimizer_cls(param_groups, **optimizer_kwargs)
-        return self.optimizer
-
-
-class CompletePTrainer(ScaledLRTrainer):
+class CompletePTrainer(Trainer):
     def create_optimizer(self):
         if self.optimizer is not None:
             return self.optimizer
@@ -311,6 +263,13 @@ def configure_custom_llama_config(config, model_args: ModelArguments):
     config.depth_alpha = float(model_args.depth_alpha)
     config.base_num_hidden_layers = int(model_args.base_num_hidden_layers)
     config.base_hidden_size = int(model_args.base_hidden_size)
+
+    if int(model_args.set_num_hidden_layers) > 0:
+        config.num_hidden_layers = int(model_args.set_num_hidden_layers)
+    if int(model_args.set_num_attention_heads) > 0:
+        config.num_attention_heads = int(model_args.set_num_attention_heads)
+    if int(model_args.set_hidden_size) > 0:
+        config.hidden_size = int(model_args.set_hidden_size)
 
     if config.proper_scaling:
         config.beta0 = 1.0
@@ -528,7 +487,8 @@ def main():
         if use_custom_scaling:
             config = AutoConfig.from_pretrained(training_args.model_name_or_path)
             config._attn_implementation = attn_impl
-            configure_custom_llama_config(config, model_args)
+            # Don't use custom configs if from pretrained.
+            # configure_custom_llama_config(config, model_args)
             model = model_cls.from_pretrained(
                 training_args.model_name_or_path,
                 config=config,
@@ -632,19 +592,52 @@ def main():
         trainer.save_metrics("eval", eval_metrics)
 
     # -------------------------------------------------------------------------
-    # Log all config values for reproducibility
+    # End-of-run config summary (logged once, on the main process)
     # -------------------------------------------------------------------------
-    logger.info(
-        "[Training] lr=%s bs=%d grad_acc=%d epochs=%s warmup=%s wd=%s seed=%d max_steps=%d",
-        training_args.learning_rate,
-        training_args.per_device_train_batch_size,
-        training_args.gradient_accumulation_steps,
-        training_args.num_train_epochs,
-        training_args.warmup_steps,
-        training_args.weight_decay,
-        training_args.seed,
-        training_args.max_steps,
-    )
+    if trainer.is_world_process_zero():
+        cfg = model.config
+        dataset_src = training_args.dataset_path or training_args.dataset_name or "(none)"
+        eval_src = (
+            training_args.eval_dataset_path
+            or (f"holdout={training_args.eval_holdout_size}" if training_args.eval_holdout_size else "(none)")
+        )
+
+        summary_lines = [
+            "========================= Run summary =========================",
+            f"  run_name          : {training_args.run_name}",
+            f"  output_dir        : {training_args.output_dir}",
+            f"  model             : {training_args.model_name_or_path} "
+            f"(from_pretrained={training_args.from_pretrained}, custom_scaling={use_custom_scaling})",
+            f"  architecture      : hidden={cfg.hidden_size} layers={cfg.num_hidden_layers} "
+            f"heads={cfg.num_attention_heads} kv_heads={getattr(cfg, 'num_key_value_heads', cfg.num_attention_heads)} "
+            f"intermediate={cfg.intermediate_size} vocab={cfg.vocab_size}",
+            f"  params            : {n_params/1e6:.1f}M",
+        ]
+        if use_custom_scaling:
+            summary_lines.append(
+                f"  completep         : proper_scaling={getattr(cfg, 'proper_scaling', False)} "
+                f"base_hidden={getattr(cfg, 'base_hidden_size', '-')} "
+                f"base_layers={getattr(cfg, 'base_num_hidden_layers', '-')} "
+                f"base_intermediate={getattr(cfg, 'base_intermediate_size', '-')} "
+                f"depth_alpha={getattr(cfg, 'depth_alpha', '-')} "
+                f"output_mult={getattr(cfg, 'output_mult', '-')}"
+            )
+        summary_lines.extend([
+            f"  dataset           : {dataset_src}  eval={eval_src}",
+            f"  train/eval sizes  : train={len(train_dataset)} "
+            f"eval={len(eval_dataset) if eval_dataset is not None else 0}",
+            f"  seq / batch       : max_seq_length={training_args.max_seq_length} "
+            f"per_device_bs={training_args.per_device_train_batch_size} "
+            f"grad_acc={training_args.gradient_accumulation_steps} "
+            f"world_size={training_args.world_size}",
+            f"  optim             : lr={training_args.learning_rate} wd={training_args.weight_decay} "
+            f"warmup={training_args.warmup_steps} scheduler={training_args.lr_scheduler_type} "
+            f"max_steps={training_args.max_steps} epochs={training_args.num_train_epochs}",
+            f"  misc              : seed={training_args.seed} bf16={training_args.bf16} "
+            f"grad_ckpt={training_args.gradient_checkpointing}",
+            "===============================================================",
+        ])
+        logger.info("\n".join(summary_lines))
 
     try:
         import wandb  # type: ignore

@@ -4,8 +4,8 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-gpu=10
 #SBATCH --mem-per-gpu=60G
-#SBATCH --gres=gpu:2
-#SBATCH --time=8:00:00
+#SBATCH --gres=gpu:1
+#SBATCH --time=4:00:00
 #SBATCH --account=pli
 #SBATCH --partition=pli-c
 #SBATCH --qos=pli-cp
@@ -40,6 +40,17 @@ tokenizer_name_or_path=${tokenizer_name_or_path:-"meta-llama/Llama-3.2-1B"}
 from_pretrained=${from_pretrained:-False}
 num_hidden_layers=${num_hidden_layers:-""}
 resume_from_checkpoint=${resume_from_checkpoint:-""}
+
+# ModelArguments (custom Llama / CompleteP scaling). Leave blank to use dataclass defaults.
+proper_scaling=${proper_scaling:-""}
+depth_alpha=${depth_alpha:-""}
+output_mult=${output_mult:-""}
+base_hidden_size=${base_hidden_size:-""}
+base_num_hidden_layers=${base_num_hidden_layers:-""}
+base_intermediate_size=${base_intermediate_size:-""}
+set_hidden_size=${set_hidden_size:-""}
+set_num_hidden_layers=${set_num_hidden_layers:-""}
+set_num_attention_heads=${set_num_attention_heads:-""}
 
 # ============================================================================
 # DATASET
@@ -123,6 +134,17 @@ OPTIONAL_ARGS=""
 [ -n "${eval_tokenized_cache}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_tokenized_cache ${eval_tokenized_cache}"
 [ -n "${fsdp}" ]                   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp \"${fsdp}\""
 [ -n "${fsdp_config}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp_config ${fsdp_config}"
+
+# ModelArguments forwarding
+[ -n "${proper_scaling}" ]          && OPTIONAL_ARGS="${OPTIONAL_ARGS} --proper_scaling ${proper_scaling}"
+[ -n "${depth_alpha}" ]             && OPTIONAL_ARGS="${OPTIONAL_ARGS} --depth_alpha ${depth_alpha}"
+[ -n "${output_mult}" ]             && OPTIONAL_ARGS="${OPTIONAL_ARGS} --output_mult ${output_mult}"
+[ -n "${base_hidden_size}" ]        && OPTIONAL_ARGS="${OPTIONAL_ARGS} --base_hidden_size ${base_hidden_size}"
+[ -n "${base_num_hidden_layers}" ]  && OPTIONAL_ARGS="${OPTIONAL_ARGS} --base_num_hidden_layers ${base_num_hidden_layers}"
+[ -n "${base_intermediate_size}" ]  && OPTIONAL_ARGS="${OPTIONAL_ARGS} --base_intermediate_size ${base_intermediate_size}"
+[ -n "${set_hidden_size}" ]         && OPTIONAL_ARGS="${OPTIONAL_ARGS} --set_hidden_size ${set_hidden_size}"
+[ -n "${set_num_hidden_layers}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --set_num_hidden_layers ${set_num_hidden_layers}"
+[ -n "${set_num_attention_heads}" ] && OPTIONAL_ARGS="${OPTIONAL_ARGS} --set_num_attention_heads ${set_num_attention_heads}"
 
 # ============================================================================
 # TRAINING COMMAND

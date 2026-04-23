@@ -13,7 +13,7 @@ class ModelArguments:
         metadata={"help": "Use proper scaling for the model."},
     )
     base_num_hidden_layers: int = field(
-        default=24,
+        default=1,
         metadata={"help": "Base number of hidden layers for proper scaling."},
     )
     base_hidden_size: int = field(
@@ -32,6 +32,19 @@ class ModelArguments:
         default=1.0,
         metadata={"help": "Constant CompleteP LM-head output multiplier."},
     )
+    set_hidden_size: int = field(
+        default=-1,
+        metadata={"help": "Set hidden size for the model."},
+    )
+    set_num_hidden_layers: int = field(
+        default=-1,
+        metadata={"help": "Set number of hidden layers for the model."},
+    )
+    set_num_attention_heads: int = field(
+        default=-1,
+        metadata={"help": "Set number of attention heads for the model."},
+    )
+
 
 @dataclass
 class TrainingArguments(HFTrainingArguments):
