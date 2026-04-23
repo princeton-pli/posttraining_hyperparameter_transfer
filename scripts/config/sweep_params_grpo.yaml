@@ -13,29 +13,10 @@ runs:
   # ---------------------------------------------------------------------------
   # Baseline: NuminaMath-CoT, Qwen2.5-Math-1.5B-Instruct, small lr sweep
   # ---------------------------------------------------------------------------
-  - RUN_TAG: "grpo_qwen2.5math_1.5b_numina_lr1e-6_ng8"
-    model_name_or_path: "Qwen/Qwen2.5-1.5B-Instruct"
-    dataset_name: "AI-MO/NuminaMath-CoT"
-    learning_rate: 1e-6
-    max_steps: 1000
-    num_generations: 8
-    per_device_train_batch_size: 1
-    gradient_accumulation_steps: 8
-    max_prompt_length: 1024
-    max_completion_length: 2048
-    beta: 0.0
-    epsilon: 0.2
-    gradient_checkpointing: "True"
-    save_steps: 500
-    eval_steps: 200
-    logging_steps: 50
-    eval_holdout_size: 500
-    run_name_postfix: "numina_baseline"
-
-  # - RUN_TAG: "grpo_qwen2.5math_1.5b_numina_lr5e-7_ng8"
-  #   model_name_or_path: "/scratch/gpfs/CSES/ydong/models/Qwen2.5-Math-1.5B-Instruct"
+  # - RUN_TAG: "grpo_qwen2.5math_1.5b_numina_lr1e-6_ng8"
+  #   model_name_or_path: "Qwen/Qwen2.5-1.5B-Instruct"
   #   dataset_name: "AI-MO/NuminaMath-CoT"
-  #   learning_rate: 5e-7
+  #   learning_rate: 1e-6
   #   max_steps: 1000
   #   num_generations: 8
   #   per_device_train_batch_size: 1
@@ -45,9 +26,31 @@ runs:
   #   beta: 0.0
   #   epsilon: 0.2
   #   gradient_checkpointing: "True"
-  #   save_steps: 200
-  #   run_name_postfix: "numina_lr5e-7"
-  #   SBATCH_ARGS: "--gres=gpu:4 --time=12:00:00"
+  #   save_steps: 500
+  #   eval_steps: 200
+  #   logging_steps: 50
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "numina_baseline"
+
+  - RUN_TAG: "grpo_graph_lr1e-5_ng8"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_graph"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_train.json"
+    learning_rate: 1e-5
+    max_steps: 1000
+    num_generations: 8
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 512
+    beta: 0.0
+    epsilon: 0.2
+    eval_holdout_size: 500
+    eval_strategy: "steps"
+    eval_steps: 200
+    save_steps: 1000
+    run_name_postfix: "graph_lr1e-5_ng8"
+    
+    
+  # SBATCH_ARGS: "--gres=gpu:4 --time=12:00:00"
 
   # ---------------------------------------------------------------------------
   # Local dataset (prosqa)

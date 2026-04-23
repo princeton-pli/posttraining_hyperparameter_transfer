@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-gpu=10
 #SBATCH --mem-per-gpu=60G
 #SBATCH --gres=gpu:1
-#SBATCH --time=4:00:00
+#SBATCH --time=1:00:00
 #SBATCH --account=pli
 #SBATCH --partition=pli-c
 #SBATCH --qos=pli-cp

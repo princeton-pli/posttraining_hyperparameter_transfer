@@ -28,6 +28,67 @@ runs:
   #   set_num_hidden_layers: 8
   #   run_name_postfix: "graph"
 
+
+################################################################################
+# 256
+################################################################################
+  - RUN_TAG: "pretrain_llama_graph_lr1e-4_256_depth4"
+    model_name_or_path: "llama"
+    from_pretrained: "False"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_train.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_test.json"
+    question_column: "question"
+    answer_column: "answer"
+    max_seq_length: 2048
+    learning_rate: 1e-4
+    max_steps: 5000
+    per_device_train_batch_size: 128
+    warmup_steps: 200
+    weight_decay: 0.01
+    save_steps: 1000
+    eval_steps: 500
+    set_hidden_size: 256
+    set_num_hidden_layers: 4
+    run_name_postfix: "256_depth4_graph"
+
+  - RUN_TAG: "pretrain_llama_graph_lr5e-4_256_depth4"
+    model_name_or_path: "llama"
+    from_pretrained: "False"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_train.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_test.json"
+    question_column: "question"
+    answer_column: "answer"
+    max_seq_length: 2048
+    learning_rate: 5e-4
+    max_steps: 5000
+    per_device_train_batch_size: 128
+    warmup_steps: 200
+    weight_decay: 0.01
+    save_steps: 1000
+    eval_steps: 500
+    set_hidden_size: 256
+    set_num_hidden_layers: 4
+    run_name_postfix: "256_depth4_graph"
+
+  - RUN_TAG: "pretrain_llama_graph_lr1e-3_256_depth4"
+    model_name_or_path: "llama"
+    from_pretrained: "False"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_train.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_test.json"
+    question_column: "question"
+    answer_column: "answer"
+    max_seq_length: 2048
+    learning_rate: 1e-3
+    max_steps: 5000
+    per_device_train_batch_size: 128
+    warmup_steps: 200
+    weight_decay: 0.01
+    save_steps: 1000
+    eval_steps: 500
+    set_hidden_size: 256
+    set_num_hidden_layers: 4
+    run_name_postfix: "256_depth4_graph"
+
 ################################################################################
 # 512
 ################################################################################
@@ -50,24 +111,24 @@ runs:
   #   set_num_hidden_layers: 4
   #   run_name_postfix: "512_depth4_graph"
 
-  - RUN_TAG: "pretrain_llama_graph_lr5e-4_512_depth4"
-    model_name_or_path: "llama"
-    from_pretrained: "False"
-    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_train.json"
-    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_test.json"
-    question_column: "question"
-    answer_column: "answer"
-    max_seq_length: 2048
-    learning_rate: 5e-4
-    max_steps: 5000
-    per_device_train_batch_size: 128
-    warmup_steps: 200
-    weight_decay: 0.01
-    save_steps: 1000
-    eval_steps: 500
-    set_hidden_size: 512
-    set_num_hidden_layers: 4
-    run_name_postfix: "512_depth4_graph"
+  # - RUN_TAG: "pretrain_llama_graph_lr5e-4_512_depth4"
+  #   model_name_or_path: "llama"
+  #   from_pretrained: "False"
+  #   dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_train.json"
+  #   eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_test.json"
+  #   question_column: "question"
+  #   answer_column: "answer"
+  #   max_seq_length: 2048
+  #   learning_rate: 5e-4
+  #   max_steps: 5000
+  #   per_device_train_batch_size: 128
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   save_steps: 1000
+  #   eval_steps: 500
+  #   set_hidden_size: 512
+  #   set_num_hidden_layers: 4
+  #   run_name_postfix: "512_depth4_graph"
 
   # - RUN_TAG: "pretrain_llama_graph_lr1e-3_512_depth4"
   #   model_name_or_path: "llama"
@@ -110,24 +171,24 @@ runs:
   #   set_num_hidden_layers: 4
   #   run_name_postfix: "1024_depth4_graph"
 
-  - RUN_TAG: "pretrain_llama_graph_lr5e-4_1024_depth4"
-    model_name_or_path: "llama"
-    from_pretrained: "False"
-    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_train.json"
-    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_test.json"
-    question_column: "question"
-    answer_column: "answer"
-    max_seq_length: 2048
-    learning_rate: 5e-4
-    max_steps: 5000
-    per_device_train_batch_size: 128
-    warmup_steps: 200
-    weight_decay: 0.01
-    save_steps: 1000
-    eval_steps: 500
-    set_hidden_size: 1024
-    set_num_hidden_layers: 4
-    run_name_postfix: "1024_depth4_graph"
+  # - RUN_TAG: "pretrain_llama_graph_lr5e-4_1024_depth4"
+  #   model_name_or_path: "llama"
+  #   from_pretrained: "False"
+  #   dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_train.json"
+  #   eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_test.json"
+  #   question_column: "question"
+  #   answer_column: "answer"
+  #   max_seq_length: 2048
+  #   learning_rate: 5e-4
+  #   max_steps: 5000
+  #   per_device_train_batch_size: 128
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   save_steps: 1000
+  #   eval_steps: 500
+  #   set_hidden_size: 1024
+  #   set_num_hidden_layers: 4
+  #   run_name_postfix: "1024_depth4_graph"
 
   # - RUN_TAG: "pretrain_llama_graph_lr1e-3_1024_depth4"
   #   model_name_or_path: "llama"

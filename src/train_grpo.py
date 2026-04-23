@@ -21,6 +21,9 @@ logger = logging.getLogger(__name__)
 QWEN_MATH_PROMPT = "{problem}\nPlease reason step by step, and put your final answer within \\boxed{}."
 
 
+_STEPS_ANSWER_MARKER = "##"
+
+
 def _accuracy_reward_plain_text(completions, solution, **kwargs):
     """Wrap TRL's accuracy_reward for non-chat (plain string) completions.
 
@@ -32,7 +35,58 @@ def _accuracy_reward_plain_text(completions, solution, **kwargs):
     return accuracy_reward(completions=completions, solution=solution, **kwargs)
 
 
-def _prepare_split(raw, prompt_col, solution_col, prompt_template, is_chat,
+def _extract_after_marker(text: str, marker: str = _STEPS_ANSWER_MARKER) -> str:
+    """Return text after the last occurrence of `marker`, trimmed.
+
+    If `marker` is absent, returns the trimmed input unchanged so that
+    solutions/completions without the marker still compare against the
+    full string.
+    """
+    if not isinstance(text, str):
+        return ""
+    if marker not in text:
+        return text.strip()
+    return text.rsplit(marker, 1)[1].strip()
+
+
+def _accuracy_reward_after_marker(completions, solution, **kwargs):
+    """Reward based only on the text after the final '##' marker.
+
+    Both `solution` and each completion are stripped to just the portion
+    following the last '##' marker, then compared case-insensitively after
+    whitespace normalisation. Completions are accepted either as plain
+    strings or as chat-format list[list[dict]] (GRPOTrainer's two modes).
+    """
+    if not completions:
+        return []
+
+    first = completions[0]
+    if isinstance(first, str):
+        texts = [c if isinstance(c, str) else "" for c in completions]
+    else:
+        # chat format: list[list[dict]] — take the last assistant message
+        texts = []
+        for c in completions:
+            if isinstance(c, list) and c:
+                last = c[-1]
+                texts.append(last.get("content", "") if isinstance(last, dict) else "")
+            else:
+                texts.append("")
+
+    rewards = []
+    for gold, pred in zip(solution, texts):
+        gold_ans = _extract_after_marker(gold)
+        pred_ans = _extract_after_marker(pred)
+        if not gold_ans or not pred_ans:
+            rewards.append(0.0)
+            continue
+        gold_norm = " ".join(gold_ans.lower().split())
+        pred_norm = " ".join(pred_ans.lower().split())
+        rewards.append(1.0 if gold_norm == pred_norm else 0.0)
+    return rewards
+
+
+def _prepare_split(raw, prompt_col, solution_col, steps_col, prompt_template, is_chat,
                    tokenizer, filter_missing, filter_length, max_prompt_length,
                    num_proc, label="train"):
     """Format and filter one dataset split (train or eval)."""
@@ -45,7 +99,22 @@ def _prepare_split(raw, prompt_col, solution_col, prompt_template, is_chat,
             if not formatted_prompt.endswith("\n\n"):
                 formatted_prompt += "\n\n"
             prompt = formatted_prompt
-        return {"prompt": prompt, "solution": example[solution_col]}
+
+        answer = example[solution_col]
+        if steps_col is not None:
+            steps = example.get(steps_col) or []
+            if isinstance(steps, str):
+                # Support both list[str] and a single pre-joined string.
+                steps_text = steps.strip()
+            else:
+                steps_text = "\n".join(s for s in steps if s)
+            if steps_text:
+                solution = f"{steps_text}\n{_STEPS_ANSWER_MARKER} {answer}"
+            else:
+                solution = f"{_STEPS_ANSWER_MARKER} {answer}"
+        else:
+            solution = answer
+        return {"prompt": prompt, "solution": solution}
 
     ds = raw.map(_format_for_grpo, remove_columns=raw.column_names, num_proc=num_proc)
 
@@ -92,24 +161,24 @@ def main():
     # -------------------------------------------------------------------------
     # Dataset
     # -------------------------------------------------------------------------
-    if grpo_args.dataset_path:
+    if training_args.dataset_path:
         raw_dataset = load_dataset(
             "json",
-            data_files=grpo_args.dataset_path,
+            data_files=training_args.dataset_path,
             split="train",  # load_dataset always wraps local files under "train"
         )
         logger.info(
             "Loaded local dataset from '%s': %d examples",
-            grpo_args.dataset_path,
+            training_args.dataset_path,
             len(raw_dataset),
         )
     else:
         ds_kwargs = {}
-        if grpo_args.dataset_config:
-            ds_kwargs["name"] = grpo_args.dataset_config
+        if training_args.dataset_config:
+            ds_kwargs["name"] = training_args.dataset_config
         raw_dataset = load_dataset(
-            grpo_args.dataset_name,
-            split=grpo_args.dataset_split,
+            training_args.dataset_name,
+            split=training_args.dataset_split,
             **ds_kwargs,
         )
         logger.info("Loaded dataset: %d examples", len(raw_dataset))
@@ -119,9 +188,9 @@ def main():
     # so both splits go through identical preprocessing independently.
     # -------------------------------------------------------------------------
     raw_eval = None
-    if grpo_args.eval_holdout_size > 0:
+    if training_args.eval_holdout_size > 0:
         split = raw_dataset.train_test_split(
-            test_size=grpo_args.eval_holdout_size,
+            test_size=training_args.eval_holdout_size,
             seed=training_args.seed,
         )
         raw_dataset, raw_eval = split["train"], split["test"]
@@ -152,7 +221,7 @@ def main():
     # -------------------------------------------------------------------------
     # Tokenizer
     # -------------------------------------------------------------------------
-    tokenizer_path = grpo_args.tokenizer_name_or_path or grpo_args.model_name_or_path
+    tokenizer_path = training_args.tokenizer_name_or_path or training_args.model_name_or_path
     logger.info("Loading tokenizer from: %s", tokenizer_path)
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
 
@@ -162,10 +231,14 @@ def main():
     # -------------------------------------------------------------------------
     # Format + filter both splits through the same pipeline
     # -------------------------------------------------------------------------
-    num_proc = grpo_args.num_proc or None
+    num_proc = training_args.num_proc or None
+    steps_col = grpo_args.steps_column or None
+    if steps_col:
+        logger.info("Reasoning steps column: '%s' — using '##'-marker accuracy reward", steps_col)
     shared_kwargs = dict(
         prompt_col=prompt_col,
         solution_col=solution_col,
+        steps_col=steps_col,
         prompt_template=prompt_template,
         is_chat=is_chat,
         tokenizer=tokenizer,
@@ -188,7 +261,7 @@ def main():
     # -------------------------------------------------------------------------
     # Model
     # -------------------------------------------------------------------------
-    model_path = grpo_args.model_name_or_path
+    model_path = training_args.model_name_or_path
     logger.info("Loading model from: %s", model_path)
 
     model = AutoModelForCausalLM.from_pretrained(
@@ -262,7 +335,10 @@ def main():
     # -------------------------------------------------------------------------
     # Trainer
     # -------------------------------------------------------------------------
-    reward_func = accuracy_reward if is_chat else _accuracy_reward_plain_text
+    if steps_col:
+        reward_func = _accuracy_reward_after_marker
+    else:
+        reward_func = accuracy_reward if is_chat else _accuracy_reward_plain_text
 
     trainer = GRPOTrainer(
         model=model,

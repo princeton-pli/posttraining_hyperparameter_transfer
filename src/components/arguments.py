@@ -182,22 +182,13 @@ class TrainingArguments(HFTrainingArguments):
 
 @dataclass
 class GRPOArguments:
-    """Arguments specific to the GRPO RL training loop."""
+    """Arguments specific to the GRPO RL training loop.
 
-    model_name_or_path: str = field(
-        default="",
-        metadata={"help": "Path to the SFT checkpoint to initialise the policy from."},
-    )
+    Shared fields such as `model_name_or_path`, `tokenizer_name_or_path`,
+    `dataset_path`, `dataset_name`, `dataset_split`, `eval_holdout_size`, and
+    `num_proc` live on :class:`TrainingArguments`.
+    """
 
-    tokenizer_name_or_path: Optional[str] = field(
-        default=None,
-        metadata={
-            "help": (
-                "Tokenizer to load. Defaults to model_name_or_path. "
-                "Set to the Instruct variant to obtain a chat template for a base model."
-            )
-        },
-    )
     beta: float = field(
         default=0.0,
         metadata={"help": "Beta for the beta-KL divergence reward."},
@@ -205,33 +196,6 @@ class GRPOArguments:
     epsilon: float = field(
         default=0.2,
         metadata={"help": "Epsilon for the advantage clipping."},
-    )
-
-    # -- Dataset --
-    dataset_path: Optional[str] = field(
-        default=None,
-        metadata={
-            "help": (
-                "Path to a local JSONL file (or glob/list of files). "
-                "When set, dataset_name is ignored and the file is loaded via "
-                "load_dataset('json', data_files=dataset_path)."
-            )
-        },
-    )
-
-    dataset_name: str = field(
-        default="AI-MO/NuminaMath-CoT",
-        metadata={"help": "HuggingFace dataset identifier for RL training."},
-    )
-
-    dataset_config: Optional[str] = field(
-        default=None,
-        metadata={"help": "Dataset configuration name (e.g. 'default')."},
-    )
-
-    dataset_split: str = field(
-        default="train",
-        metadata={"help": "Dataset split to use for RL training."},
     )
 
     prompt_column: str = field(
@@ -242,6 +206,18 @@ class GRPOArguments:
     solution_column: str = field(
         default="solution",
         metadata={"help": "Column containing the ground-truth solution."},
+    )
+
+    steps_column: Optional[str] = field(
+        default=None,
+        metadata={
+            "help": (
+                "Column containing a list[str] of reasoning steps. "
+                "When set, the solution used for GRPO training becomes "
+                "`<step1>\\n<step2>\\n... \\n## <final answer>`; the reward "
+                "compares only the text after the last '##' marker."
+            )
+        },
     )
 
     prompt_template_path: Optional[str] = field(
@@ -302,17 +278,4 @@ class GRPOArguments:
         metadata={"help": "Drop rows whose tokenised prompt exceeds max_prompt_length."},
     )
 
-    num_proc: int = field(
-        default=0,
-        metadata={"help": "Number of processes for dataset map operations (0 = main process)."},
-    )
 
-    eval_holdout_size: int = field(
-        default=0,
-        metadata={
-            "help": (
-                "Number of examples to withhold from the training set for evaluation. "
-                "0 disables evaluation. When > 0, eval_strategy defaults to 'steps'."
-            )
-        },
-    )
