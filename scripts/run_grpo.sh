@@ -18,6 +18,7 @@ export WANDB_MODE="online"
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
 
+export CUDA_LAUNCH_BLOCKING=1
 # ============================================================================
 # PATHS AND SETUP
 # ============================================================================
@@ -38,7 +39,11 @@ master_port=${master_port:-$(${PYTHON} -c 'import socket; s=socket.socket(); s.b
 # ============================================================================
 
 model_name_or_path=${model_name_or_path:-"Qwen/Qwen2.5-1.5B-Instruct"}
-tokenizer_name_or_path=${tokenizer_name_or_path:-"Qwen/Qwen2.5-1.5B-Instruct"}
+# Default the tokenizer to the model checkpoint dir: pretrain.py saves the
+# tokenizer alongside the model, and loading a *different* tokenizer (e.g. Qwen
+# vs. Llama) causes a CUDA `indexSelectLargeIndex` assert when token IDs
+# exceed the pretrained embedding table.
+tokenizer_name_or_path=${tokenizer_name_or_path:-"${model_name_or_path}"}
 
 # ============================================================================
 # DATASET

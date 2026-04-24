@@ -33,7 +33,7 @@ runs:
   #   run_name_postfix: "numina_baseline"
 
   - RUN_TAG: "grpo_graph_lr1e-5_ng8"
-    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_graph"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_256_depth4_graph"
     dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_train.json"
     learning_rate: 1e-5
     max_steps: 1000

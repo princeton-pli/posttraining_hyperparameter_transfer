@@ -4,6 +4,7 @@ import os
 import torch
 from datasets import load_dataset
 from transformers import (
+    AutoConfig,
     AutoModelForCausalLM,
     AutoTokenizer,
     HfArgumentParser,
@@ -12,6 +13,7 @@ from transformers import (
 from trl import GRPOTrainer, GRPOConfig
 from trl.rewards import accuracy_reward
 
+from modeling_llama import ScaledLlamaForCausalLM
 from components.arguments import TrainingArguments, GRPOArguments
 
 logging.basicConfig(level=logging.INFO)
@@ -22,6 +24,20 @@ QWEN_MATH_PROMPT = "{problem}\nPlease reason step by step, and put your final an
 
 
 _STEPS_ANSWER_MARKER = "##"
+
+
+def _is_scaled_llama_checkpoint(config) -> bool:
+    """Return True if `config` describes a checkpoint saved by ScaledLlamaForCausalLM.
+
+    Detection is based on either of two signals written by our custom model at
+    save time:
+      1. `config.architectures` contains "ScaledLlamaForCausalLM".
+      2. `config.proper_scaling` is truthy (only set by configure_custom_llama_config).
+    """
+    archs = getattr(config, "architectures", None) or []
+    if any("ScaledLlamaForCausalLM" in a for a in archs):
+        return True
+    return bool(getattr(config, "proper_scaling", False))
 
 
 def _accuracy_reward_plain_text(completions, solution, **kwargs):
@@ -228,6 +244,24 @@ def main():
     is_chat = hasattr(tokenizer, "chat_template") and tokenizer.chat_template is not None
     logger.info("Chat template detected: %s", is_chat)
 
+    # Tokenizer vs. model-checkpoint vocab sanity check — fail fast before
+    # we hit a CUDA `indexSelectLargeIndex` assert in `embed_tokens` because
+    # the tokenizer differs from the one the checkpoint was pretrained with.
+    ckpt_vocab = int(getattr(AutoConfig.from_pretrained(training_args.model_name_or_path),
+                             "vocab_size", -1))
+    tok_vocab = len(tokenizer)
+    logger.info("Vocab sizes — tokenizer: %d, checkpoint: %d", tok_vocab, ckpt_vocab)
+    if ckpt_vocab > 0 and tok_vocab > ckpt_vocab:
+        raise ValueError(
+            f"Tokenizer vocab ({tok_vocab}) is larger than model checkpoint vocab "
+            f"({ckpt_vocab}). The checkpoint at '{training_args.model_name_or_path}' "
+            f"was pretrained with a different tokenizer than '{tokenizer_path}'. "
+            "Either point --tokenizer_name_or_path at the checkpoint directory (it "
+            "contains the tokenizer files saved by pretrain.py), or explicitly call "
+            "model.resize_token_embeddings(len(tokenizer)) if you really mean to "
+            "grow the embedding table with random rows."
+        )
+
     # -------------------------------------------------------------------------
     # Format + filter both splits through the same pipeline
     # -------------------------------------------------------------------------
@@ -264,11 +298,34 @@ def main():
     model_path = training_args.model_name_or_path
     logger.info("Loading model from: %s", model_path)
 
-    model = AutoModelForCausalLM.from_pretrained(
-        model_path,
-        torch_dtype=torch.bfloat16 if getattr(training_args, "bf16", False) else None,
-        attn_implementation="flash_attention_2",
-    )
+    attn_impl = "flash_attention_2"
+    bf16 = bool(getattr(training_args, "bf16", False))
+    torch_dtype = torch.bfloat16 if bf16 else None
+
+    model_config = AutoConfig.from_pretrained(model_path)
+    model_config._attn_implementation = attn_impl
+
+    if _is_scaled_llama_checkpoint(model_config):
+        logger.info(
+            "Detected ScaledLlamaForCausalLM checkpoint (architectures=%s, "
+            "proper_scaling=%s) — loading with custom class.",
+            getattr(model_config, "architectures", None),
+            getattr(model_config, "proper_scaling", False),
+        )
+        model = ScaledLlamaForCausalLM.from_pretrained(
+            model_path,
+            config=model_config,
+            torch_dtype=torch_dtype,
+            attn_implementation=attn_impl,
+        )
+    else:
+        model = AutoModelForCausalLM.from_pretrained(
+            model_path,
+            config=model_config,
+            torch_dtype=torch_dtype,
+            attn_implementation=attn_impl,
+        )
+    model.config._attn_implementation = attn_impl
 
     if getattr(training_args, "bf16", False):
         model.to(torch.bfloat16)

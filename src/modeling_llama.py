@@ -629,7 +629,7 @@ class LlamaModel(LlamaPreTrainedModel):
 
 
 @auto_docstring
-class LlamaForCausalLM(LlamaPreTrainedModel, GenerationMixin):
+class ScaledLlamaForCausalLM(LlamaPreTrainedModel, GenerationMixin):
     _tied_weights_keys = {"lm_head.weight": "model.embed_tokens.weight"}
     _tp_plan = {"lm_head": "colwise_gather_output"}
     _pp_plan = {"lm_head": (["hidden_states"], ["logits"])}
@@ -815,7 +815,7 @@ class LlamaForTokenClassification(GenericForTokenClassification, LlamaPreTrained
 
 
 __all__ = [
-    "LlamaForCausalLM",
+    "ScaledLlamaForCausalLM",
     "LlamaModel",
     "LlamaPreTrainedModel",
     "LlamaForSequenceClassification",
