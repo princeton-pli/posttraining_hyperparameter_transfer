@@ -23,30 +23,45 @@ from typing import Optional, Union
 import torch
 from torch import nn
 
-from ...activations import ACT2FN
-from ...cache_utils import Cache, DynamicCache
-from ...generation import GenerationMixin
-from ...integrations import use_kernel_forward_from_hub
-from ...masking_utils import create_causal_mask
-from ...modeling_layers import (
+from transformers.activations import ACT2FN
+from transformers.cache_utils import Cache, DynamicCache
+from transformers.generation import GenerationMixin
+from transformers.integrations import use_kernel_forward_from_hub
+from transformers.masking_utils import create_causal_mask
+from transformers.modeling_layers import (
     GenericForQuestionAnswering,
     GenericForSequenceClassification,
     GenericForTokenClassification,
     GradientCheckpointingLayer,
 )
-from ...modeling_outputs import (
+from transformers.modeling_outputs import (
     BaseModelOutputWithPast,
     CausalLMOutputWithPast,
 )
-from ...modeling_rope_utils import ROPE_INIT_FUNCTIONS, dynamic_rope_update
-from ...modeling_utils import ALL_ATTENTION_FUNCTIONS, PreTrainedModel
-from ...processing_utils import Unpack
-from ...utils import TransformersKwargs, auto_docstring, can_return_tuple, logging
-from ...utils.generic import check_model_inputs
-from .configuration_llama import LlamaConfig
+from transformers.modeling_rope_utils import ROPE_INIT_FUNCTIONS, dynamic_rope_update
+from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS, PreTrainedModel
+from transformers.processing_utils import Unpack
+from transformers.utils import TransformersKwargs, auto_docstring, can_return_tuple, logging
+from transformers.utils.generic import check_model_inputs
+from transformers.models.llama.configuration_llama import LlamaConfig
 
 
 logger = logging.get_logger(__name__)
+
+
+class ScaledLinear(nn.Module):
+    def __init__(self, fan_in, fan_out, bias, config, base_fan_in=None):
+        super().__init__()
+        self.linear = nn.Linear(fan_in, fan_out, bias=bias)
+        base_fan_in = base_fan_in if base_fan_in is not None else fan_in
+        # self.width_scaling_factor = (base_fan_in / fan_in) ** 0.5
+        self.width_scaling_factor = (base_fan_in / fan_in)
+        self.proper_scaling = getattr(config, "proper_scaling", False)
+
+    def forward(self, x):
+        if self.proper_scaling:
+            return self.width_scaling_factor * self.linear(x)
+        return self.linear(x)
 
 
 @use_kernel_forward_from_hub("RMSNorm")
@@ -175,9 +190,11 @@ class LlamaMLP(nn.Module):
         self.config = config
         self.hidden_size = config.hidden_size
         self.intermediate_size = config.intermediate_size
-        self.gate_proj = nn.Linear(self.hidden_size, self.intermediate_size, bias=config.mlp_bias)
-        self.up_proj = nn.Linear(self.hidden_size, self.intermediate_size, bias=config.mlp_bias)
-        self.down_proj = nn.Linear(self.intermediate_size, self.hidden_size, bias=config.mlp_bias)
+        base_hidden_size = getattr(config, "base_hidden_size", config.hidden_size)
+        base_intermediate_size = getattr(config, "base_intermediate_size", config.intermediate_size)
+        self.gate_proj = ScaledLinear(self.hidden_size, self.intermediate_size, bias=config.mlp_bias, config=config, base_fan_in=base_hidden_size)
+        self.up_proj = ScaledLinear(self.hidden_size, self.intermediate_size, bias=config.mlp_bias, config=config, base_fan_in=base_hidden_size)
+        self.down_proj = ScaledLinear(self.intermediate_size, self.hidden_size, bias=config.mlp_bias, config=config, base_fan_in=base_intermediate_size)
         self.act_fn = ACT2FN[config.hidden_act]
 
     def forward(self, x):
@@ -236,17 +253,18 @@ class LlamaAttention(nn.Module):
         self.attention_dropout = config.attention_dropout
         self.is_causal = True
 
-        self.q_proj = nn.Linear(
-            config.hidden_size, config.num_attention_heads * self.head_dim, bias=config.attention_bias
+        base_hidden_size = getattr(config, "base_hidden_size", config.hidden_size)
+        self.q_proj = ScaledLinear(
+            config.hidden_size, config.num_attention_heads * self.head_dim, bias=config.attention_bias, config=config, base_fan_in=base_hidden_size,
         )
-        self.k_proj = nn.Linear(
-            config.hidden_size, config.num_key_value_heads * self.head_dim, bias=config.attention_bias
+        self.k_proj = ScaledLinear(
+            config.hidden_size, config.num_key_value_heads * self.head_dim, bias=config.attention_bias, config=config, base_fan_in=base_hidden_size,
         )
-        self.v_proj = nn.Linear(
-            config.hidden_size, config.num_key_value_heads * self.head_dim, bias=config.attention_bias
+        self.v_proj = ScaledLinear(
+            config.hidden_size, config.num_key_value_heads * self.head_dim, bias=config.attention_bias, config=config, base_fan_in=base_hidden_size,
         )
-        self.o_proj = nn.Linear(
-            config.num_attention_heads * self.head_dim, config.hidden_size, bias=config.attention_bias
+        self.o_proj = ScaledLinear(
+            config.num_attention_heads * self.head_dim, config.hidden_size, bias=config.attention_bias, config=config, base_fan_in=base_hidden_size,
         )
 
     def forward(
@@ -298,6 +316,12 @@ class LlamaDecoderLayer(GradientCheckpointingLayer):
         super().__init__()
         self.hidden_size = config.hidden_size
 
+        if getattr(config, "proper_scaling", False):
+            depth_scaling = config.base_num_hidden_layers / config.num_hidden_layers
+            self.residual_scaling = torch.tensor(depth_scaling ** config.depth_alpha)
+        else:
+            self.residual_scaling = 1.
+
         self.self_attn = LlamaAttention(config=config, layer_idx=layer_idx)
 
         self.mlp = LlamaMLP(config)
@@ -328,13 +352,13 @@ class LlamaDecoderLayer(GradientCheckpointingLayer):
             position_embeddings=position_embeddings,
             **kwargs,
         )
-        hidden_states = residual + hidden_states
+        hidden_states = residual + self.residual_scaling * hidden_states
 
         # Fully Connected
         residual = hidden_states
         hidden_states = self.post_attention_layernorm(hidden_states)
         hidden_states = self.mlp(hidden_states)
-        hidden_states = residual + hidden_states
+        hidden_states = residual + self.residual_scaling * hidden_states
         return hidden_states
 
 
@@ -355,6 +379,22 @@ class LlamaPreTrainedModel(PreTrainedModel):
         "hidden_states": LlamaDecoderLayer,
         "attentions": LlamaAttention,
     }
+
+    def test_init_weights(self, module):
+        # TODO: update with proper scaling with fan-in and fan-out
+        std = self.config.initializer_range
+        if isinstance(module, ScaledLinear):
+            module.linear.weight.data.normal_(mean=0.0, std=std)
+            if module.linear.bias is not None:
+                module.linear.bias.data.zero_()
+        elif isinstance(module, nn.Linear):
+            module.weight.data.normal_(mean=0.0, std=std)
+            if module.bias is not None:
+                module.bias.data.zero_()
+        elif isinstance(module, nn.Embedding):
+            module.weight.data.normal_(mean=0.0, std=std)
+            if module.padding_idx is not None:
+                module.weight.data[module.padding_idx].zero_()
 
 
 @auto_docstring
@@ -447,7 +487,7 @@ class LlamaForCausalLM(LlamaPreTrainedModel, GenerationMixin):
         super().__init__(config)
         self.model = LlamaModel(config)
         self.vocab_size = config.vocab_size
-        self.lm_head = nn.Linear(config.hidden_size, config.vocab_size, bias=False)
+        self.lm_head = ScaledLinear(config.hidden_size, config.vocab_size, bias=False, config=config, base_fan_in=getattr(config, "base_hidden_size", config.hidden_size))
 
         # Initialize weights and apply final processing
         self.post_init()
