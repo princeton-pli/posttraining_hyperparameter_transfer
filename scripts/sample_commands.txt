@@ -1,0 +1,7 @@
+
+# Sample commands to test out the scripts
+
+dataset_path=/scratch/gpfs/CSES/ydong/posttraining/data/graph/processed/train.jsonl per_device_batch_size=1 set_num_hidden_layers=8 set_hidden_size=512 question_column=question answer_column=answer from_pretrained=False model_name_or_path=llama max_steps=10 ./scripts/run_pretrain.sh
+
+    
+prompt_column=question solution_column=answer steps_column=steps model_name_or_path=/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_256_depth4_graph   dataset_path=data/graph/prosqa_min_depth2_per_depth_target6_nodes15_test.json   eval_holdout_size=500   ./scripts/run_grpo.sh

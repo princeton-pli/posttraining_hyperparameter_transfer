@@ -18,7 +18,6 @@ export WANDB_MODE="online"
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
 
-export CUDA_LAUNCH_BLOCKING=1
 # ============================================================================
 # PATHS AND SETUP
 # ============================================================================
@@ -71,7 +70,7 @@ epsilon=${epsilon:-0.2}
 num_generations=${num_generations:-8}
 generation_batch_size=${generation_batch_size:-""}
 max_prompt_length=${max_prompt_length:-1024}
-max_completion_length=${max_completion_length:-4096}
+max_completion_length=${max_completion_length:-256}
 
 # ============================================================================
 # vLLM (rollout generation)
