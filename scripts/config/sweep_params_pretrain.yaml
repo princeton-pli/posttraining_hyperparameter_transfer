@@ -51,7 +51,7 @@ runs:
   #   set_num_hidden_layers: 4
   #   run_name_postfix: "256_depth4_graph"
 
-  - RUN_TAG: "pretrain_llama_graph_lr5e-4_256_depth4"
+  - RUN_TAG: "pretrain_llama_graph_lr5e-4_256_depth4_nov20"
     model_name_or_path: "llama"
     from_pretrained: "False"
     dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_train.json"
@@ -68,7 +68,7 @@ runs:
     eval_steps: 500
     set_hidden_size: 256
     set_num_hidden_layers: 4
-    run_name_postfix: "256_depth4_graph"
+    run_name_postfix: "256_depth4_graph_nov20"
 
   # - RUN_TAG: "pretrain_llama_graph_lr1e-3_256_depth4"
   #   model_name_or_path: "llama"

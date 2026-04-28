@@ -13,7 +13,8 @@ from transformers import (
 from trl import GRPOTrainer, GRPOConfig
 from trl.rewards import accuracy_reward
 
-from modeling_llama import ScaledLlamaForCausalLM
+# from modeling_llama import ScaledLlamaForCausalLM
+from modeling_llama_nov20 import ScaledLlamaForCausalLM
 from components.arguments import TrainingArguments, GRPOArguments
 
 logging.basicConfig(level=logging.INFO)

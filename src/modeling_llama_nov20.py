@@ -167,6 +167,27 @@ class LlamaRMSNorm(nn.Module):
         return f"{tuple(self.weight.shape)}, eps={self.variance_epsilon}"
 
 
+def _rope_parameters(config) -> dict:
+    """Return RoPE parameters as a dict, compatible with old and new HF configs.
+
+    transformers >= ~4.58 exposes `config.rope_parameters` (a dict bundling
+    `rope_type`, `rope_theta`, scaling factors, etc.). Earlier versions
+    (e.g. 4.57.x) only have flat `config.rope_theta` plus an optional
+    `config.rope_scaling` dict. We normalise both to the new dict shape.
+    """
+    rp = getattr(config, "rope_parameters", None)
+    if isinstance(rp, dict):
+        return rp
+    rope_scaling = getattr(config, "rope_scaling", None)
+    if isinstance(rope_scaling, dict):
+        out = dict(rope_scaling)
+        out.setdefault("rope_type", out.get("type", "default"))
+    else:
+        out = {"rope_type": "default"}
+    out["rope_theta"] = float(getattr(config, "rope_theta", 10000.0))
+    return out
+
+
 class LlamaRotaryEmbedding(nn.Module):
     inv_freq: torch.Tensor  # fix linting for `register_buffer`
 
@@ -177,7 +198,7 @@ class LlamaRotaryEmbedding(nn.Module):
 
         self.config = config
 
-        self.rope_type = self.config.rope_parameters["rope_type"]
+        self.rope_type = _rope_parameters(self.config)["rope_type"]
         rope_init_fn: Callable = self.compute_default_rope_parameters
         if self.rope_type != "default":
             rope_init_fn = ROPE_INIT_FUNCTIONS[self.rope_type]
@@ -205,7 +226,7 @@ class LlamaRotaryEmbedding(nn.Module):
             Tuple of (`torch.Tensor`, `float`), containing the inverse frequencies for the RoPE embeddings and the
             post-processing scaling factor applied to the computed cos/sin (unused in this type of RoPE).
         """
-        base = config.rope_parameters["rope_theta"]
+        base = _rope_parameters(config)["rope_theta"]
         dim = getattr(config, "head_dim", None) or config.hidden_size // config.num_attention_heads
 
         attention_factor = 1.0  # Unused in this type of RoPE

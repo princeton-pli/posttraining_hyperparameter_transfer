@@ -23,7 +23,7 @@ from transformers import (
 )
 
 from components.arguments import ModelArguments, TrainingArguments
-from modeling_llama import CompletePLMHead, ScaledLlamaForCausalLM, ScaledLinear
+from modeling_llama_nov20 import CompletePLMHead, ScaledLlamaForCausalLM, ScaledLinear
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
