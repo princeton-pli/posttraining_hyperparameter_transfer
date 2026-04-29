@@ -41,6 +41,40 @@ def _is_scaled_llama_checkpoint(config) -> bool:
     return bool(getattr(config, "proper_scaling", False))
 
 
+def _maybe_register_scaled_llama_for_vllm(model_config, use_vllm: bool) -> None:
+    """Register the vLLM-compatible ScaledLlamaForCausalLM with vLLM's ModelRegistry.
+
+    Only fires when (a) GRPO is configured to use vLLM for rollouts and (b) the
+    checkpoint advertises the ScaledLlamaForCausalLM architecture. The HF model
+    in `modeling_llama_nov20.ScaledLlamaForCausalLM` continues to power the
+    trainable policy; vLLM only sees the inference-only mirror declared in
+    `modeling_llama_nov20_vllm`.
+    """
+    if not use_vllm:
+        return
+    if not _is_scaled_llama_checkpoint(model_config):
+        return
+    try:
+        from modeling_llama_nov20_vllm import register as _register_vllm_scaled_llama
+    except ImportError as exc:
+        logger.warning(
+            "use_vllm=True with a ScaledLlamaForCausalLM checkpoint, but the "
+            "vLLM-compatible mirror (modeling_llama_nov20_vllm) is unavailable: "
+            "%s. vLLM rollouts will fail to resolve the architecture.",
+            exc,
+        )
+        return
+    try:
+        _register_vllm_scaled_llama()
+    except Exception as exc:
+        logger.warning("Failed to register ScaledLlamaForCausalLM with vLLM: %s", exc)
+        return
+    logger.info(
+        "Registered modeling_llama_nov20_vllm.ScaledLlamaForCausalLM with "
+        "vLLM's ModelRegistry for inference rollouts."
+    )
+
+
 def _accuracy_reward_plain_text(completions, solution, **kwargs):
     """Wrap TRL's accuracy_reward for non-chat (plain string) completions.
 
@@ -389,6 +423,16 @@ def main():
         )
 
     grpo_config = GRPOConfig(**grpo_config_kwargs)
+
+    # -------------------------------------------------------------------------
+    # vLLM model registration (rollout side only)
+    # -------------------------------------------------------------------------
+    # Must happen before GRPOTrainer is instantiated, because GRPO's vllm
+    # colocate path constructs the underlying vllm.LLM in the trainer's
+    # __init__, and ModelRegistry must already know about
+    # ScaledLlamaForCausalLM by then for vLLM to resolve the architecture
+    # advertised in the checkpoint's config.json.
+    _maybe_register_scaled_llama_for_vllm(model.config, grpo_args.use_vllm)
 
     # -------------------------------------------------------------------------
     # Trainer

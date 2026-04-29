@@ -17,7 +17,7 @@ set -eo pipefail
 export WANDB_MODE="online"
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
-
+export LD_LIBRARY_PATH=/scratch/gpfs/CSES/ydong/miniforge3/lib:$LD_LIBRARY_PATH
 # ============================================================================
 # PATHS AND SETUP
 # ============================================================================
