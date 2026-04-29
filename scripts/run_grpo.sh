@@ -71,6 +71,8 @@ num_generations=${num_generations:-8}
 generation_batch_size=${generation_batch_size:-""}
 max_prompt_length=${max_prompt_length:-1024}
 max_completion_length=${max_completion_length:-256}
+log_samples_every=${log_samples_every:-100}
+log_samples_n=${log_samples_n:-1}
 
 # ============================================================================
 # vLLM (rollout generation)
@@ -174,6 +176,8 @@ ${PYTHON} -m torch.distributed.run \
     --num_generations ${num_generations} \
     --max_prompt_length ${max_prompt_length} \
     --max_completion_length ${max_completion_length} \
+    --log_samples_every ${log_samples_every} \
+    --log_samples_n ${log_samples_n} \
     --use_vllm ${use_vllm} \
     --vllm_gpu_memory_utilization ${vllm_gpu_memory_utilization} \
     --vllm_tensor_parallel_size ${vllm_tensor_parallel_size} \

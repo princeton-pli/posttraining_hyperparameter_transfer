@@ -75,6 +75,44 @@ def _maybe_register_scaled_llama_for_vllm(model_config, use_vllm: bool) -> None:
     )
 
 
+class _SampleLogger:
+    """Wraps a reward function and periodically logs (solution, completion, reward) to stdout."""
+
+    def __init__(self, reward_fn, log_every: int, num_samples: int):
+        self.reward_fn = reward_fn
+        self.log_every = log_every
+        self.num_samples = num_samples
+        self._call_count = 0
+        self.__name__ = getattr(reward_fn, "__name__", type(reward_fn).__name__)
+
+    def __call__(self, completions, solution, **kwargs):
+        rewards = self.reward_fn(completions=completions, solution=solution, **kwargs)
+        self._call_count += 1
+
+        if self.log_every > 0 and self._call_count % self.log_every == 0:
+            if int(os.environ.get("RANK", 0)) == 0:
+                n = min(self.num_samples, len(completions))
+                logger.info("=" * 70)
+                logger.info("Sample completions — reward-fn call %d", self._call_count)
+                for i in range(n):
+                    comp = completions[i]
+                    if isinstance(comp, list):
+                        text = comp[-1].get("content", "") if comp else ""
+                    else:
+                        text = str(comp)
+                    sol = solution[i] if i < len(solution) else ""
+                    r = rewards[i] if rewards and i < len(rewards) else None
+                    logger.info(
+                        "[%d/%d] reward=%s\n--- solution ---\n%s\n--- completion ---\n%s",
+                        i + 1, n, r,
+                        sol[:400],
+                        text[:1000],
+                    )
+                logger.info("=" * 70)
+
+        return rewards
+
+
 def _accuracy_reward_plain_text(completions, solution, **kwargs):
     """Wrap TRL's accuracy_reward for non-chat (plain string) completions.
 
@@ -441,6 +479,18 @@ def main():
         reward_func = _accuracy_reward_after_marker
     else:
         reward_func = accuracy_reward if is_chat else _accuracy_reward_plain_text
+
+    if grpo_args.log_samples_every > 0:
+        reward_func = _SampleLogger(
+            reward_func,
+            log_every=grpo_args.log_samples_every,
+            num_samples=grpo_args.log_samples_n,
+        )
+        logger.info(
+            "Sample logging enabled: every %d reward-fn calls, %d samples",
+            grpo_args.log_samples_every,
+            grpo_args.log_samples_n,
+        )
 
     trainer = GRPOTrainer(
         model=model,

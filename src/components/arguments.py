@@ -278,4 +278,20 @@ class GRPOArguments:
         metadata={"help": "Drop rows whose tokenised prompt exceeds max_prompt_length."},
     )
 
+    # -- Debugging / logging --
+    log_samples_every: int = field(
+        default=50,
+        metadata={
+            "help": (
+                "Log sample completions to stdout every N reward-function calls "
+                "(one call = one rollout batch). 0 = disabled."
+            )
+        },
+    )
+
+    log_samples_n: int = field(
+        default=2,
+        metadata={"help": "Number of samples to print per logging event."},
+    )
+
 
