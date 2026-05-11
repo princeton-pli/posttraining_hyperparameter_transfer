@@ -5,12 +5,13 @@
 #SBATCH --cpus-per-gpu=10
 #SBATCH --mem-per-gpu=60G
 #SBATCH --gres=gpu:2
-#SBATCH --time=4:00:00
+#SBATCH --time=6:00:00
 #SBATCH --account=pli
 #SBATCH --partition=pli-c
-#SBATCH --qos=pli-cp
 #SBATCH --output=outputs/slurm/grpo-%j.out
 #SBATCH --error=outputs/slurm/grpo-%j.err
+
+##SBATCH --qos=pli-cp
 
 module load proxy/default
 set -eo pipefail
@@ -30,7 +31,7 @@ cd "$REPO_ROOT"
 num_gpus=${num_gpus:-$(nvidia-smi --query-gpu=name --format=csv,noheader | wc -l)}
 echo "[INFO] Number of GPUs: $num_gpus"
 
-PYTHON="${PYTHON:-$HOME/miniforge3/bin/python}"
+PYTHON="${PYTHON:-$HOME/miniforge3/envs/posttrain/bin/python}"
 master_port=${master_port:-$(${PYTHON} -c 'import socket; s=socket.socket(); s.bind(("", 0)); print(s.getsockname()[1]); s.close()')}
 
 # ============================================================================
@@ -94,6 +95,7 @@ total_batch_size=${total_batch_size:-256}
 gradient_accumulation_steps="${gradient_accumulation_steps:-$((total_batch_size / num_gpus / per_device_train_batch_size))}"
 logging_steps=${logging_steps:-200}
 eval_holdout_size=${eval_holdout_size:-0}
+eval_dataset_path=${eval_dataset_path:-""}
 eval_strategy=${eval_strategy:-steps}
 eval_steps=${eval_steps:-200}
 save_steps=${save_steps:-500}
@@ -117,7 +119,7 @@ run_name_postfix=${run_name_postfix:-""}
 run_name=${run_name:-"grpo_${model_slug}_lr${learning_rate}_ng${num_generations}${run_name_postfix:+_${run_name_postfix}}"}
 output_dir=${output_dir:-"outputs/${run_name}"}
 output_file="${output_dir}/train.log"
-project_name=${project_name:-"posttraining"}
+project_name=${project_name:-"posttraining-grpo"}
 
 mkdir -p "${output_dir}"
 
@@ -129,6 +131,7 @@ OPTIONAL_ARGS=""
 [ "$num_gpus" -gt 1 ] && OPTIONAL_ARGS="${OPTIONAL_ARGS} --disable_tqdm True"
 [ -n "${tokenizer_name_or_path}" ]  && OPTIONAL_ARGS="${OPTIONAL_ARGS} --tokenizer_name_or_path ${tokenizer_name_or_path}"
 [ -n "${dataset_path}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_path ${dataset_path}"
+[ -n "${eval_dataset_path}" ]       && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_dataset_path ${eval_dataset_path}"
 [ -n "${dataset_config}" ]          && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_config ${dataset_config}"
 [ -n "${steps_column}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --steps_column ${steps_column}"
 [ -n "${prompt_template_path}" ]    && OPTIONAL_ARGS="${OPTIONAL_ARGS} --prompt_template_path ${prompt_template_path}"

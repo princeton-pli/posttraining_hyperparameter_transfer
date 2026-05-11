@@ -5,13 +5,14 @@
 #SBATCH --cpus-per-gpu=10
 #SBATCH --mem-per-gpu=60G
 #SBATCH --gres=gpu:1
-#SBATCH --time=1:00:00
+#SBATCH --time=3:00:00
 #SBATCH --account=pli
 #SBATCH --partition=pli-c
-#SBATCH --qos=pli-cp
 #SBATCH --output=outputs/slurm/pretrain-%j.out
 #SBATCH --error=outputs/slurm/pretrain-%j.err
 
+
+##SBATCH --qos=pli-cp
 module load proxy/default
 set -eo pipefail
 export WANDB_MODE="online"
@@ -28,7 +29,7 @@ cd "$REPO_ROOT"
 num_gpus=${num_gpus:-$(nvidia-smi --query-gpu=name --format=csv,noheader | wc -l)}
 echo "[INFO] Number of GPUs: $num_gpus"
 
-PYTHON="${PYTHON:-$HOME/miniforge3/bin/python}"
+PYTHON="${PYTHON:-$HOME/miniforge3/envs/posttrain/bin/python}"
 master_port=${master_port:-$(${PYTHON} -c 'import socket; s=socket.socket(); s.bind(("", 0)); print(s.getsockname()[1]); s.close()')}
 
 # ============================================================================

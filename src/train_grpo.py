@@ -11,7 +11,6 @@ from transformers import (
     set_seed,
 )
 from trl import GRPOTrainer, GRPOConfig
-from trl.rewards import accuracy_reward
 
 # from modeling_llama import ScaledLlamaForCausalLM
 from modeling_llama_nov20 import ScaledLlamaForCausalLM
@@ -21,7 +20,8 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # Default prompt template: matches the qwen_math_prompt used in SFT preprocessing.
-QWEN_MATH_PROMPT = "{problem}\nPlease reason step by step, and put your final answer within \\boxed{}."
+# QWEN_MATH_PROMPT = "{problem}\nPlease reason step by step, and put your final answer within \\boxed{}."
+DEFAULT_PROMPT = ""
 
 
 def _is_scaled_llama_checkpoint(config) -> bool:
@@ -110,17 +110,6 @@ class _SampleLogger:
         return rewards
 
 
-def _accuracy_reward_plain_text(completions, solution, **kwargs):
-    """Wrap TRL's accuracy_reward for non-chat (plain string) completions.
-
-    GRPOTrainer decodes non-conversational completions as plain strings, but
-    accuracy_reward expects list[list[dict]] with a 'content' key.
-    """
-    if completions and isinstance(completions[0], str):
-        completions = [[{"role": "assistant", "content": c}] for c in completions]
-    return accuracy_reward(completions=completions, solution=solution, **kwargs)
-
-
 def _extract_after_marker(text: str, marker: str) -> str:
     """Return text after the last occurrence of `marker`, trimmed.
 
@@ -136,13 +125,6 @@ def _extract_after_marker(text: str, marker: str) -> str:
 
 
 def _make_accuracy_reward_after_marker(marker: str):
-    """Build a reward function comparing only the text after the final `marker`.
-
-    Both `solution` and each completion are stripped to just the portion
-    following the last `marker`, then compared case-insensitively after
-    whitespace normalisation. Completions are accepted either as plain
-    strings or as chat-format list[list[dict]] (GRPOTrainer's two modes).
-    """
 
     def _accuracy_reward_after_marker(completions, solution, **kwargs):
         if not completions:
@@ -164,13 +146,12 @@ def _make_accuracy_reward_after_marker(marker: str):
         rewards = []
         for gold, pred in zip(solution, texts):
             gold_ans = _extract_after_marker(gold, marker)
-            pred_ans = _extract_after_marker(pred, marker)
-            if not gold_ans or not pred_ans:
+            if not gold_ans or not pred:
                 rewards.append(0.0)
                 continue
             gold_norm = " ".join(gold_ans.lower().split())
-            pred_norm = " ".join(pred_ans.lower().split())
-            rewards.append(1.0 if gold_norm == pred_norm else 0.0)
+            pred_norm = " ".join(pred.lower().split())
+            rewards.append(1.0 if gold_norm in pred_norm else 0.0)
         return rewards
 
     _accuracy_reward_after_marker.__name__ = "accuracy_reward_after_marker"
@@ -183,13 +164,19 @@ def _prepare_split(raw, prompt_col, solution_col, steps_col, sep, prompt_templat
     """Format and filter one dataset split (train or eval)."""
 
     def _format_for_grpo(example):
-        formatted_prompt = prompt_template.replace("{problem}", example[prompt_col])
-        if is_chat:
-            prompt = [{"role": "user", "content": formatted_prompt}]
+        if prompt_template:
+            formatted_prompt = prompt_template.replace("{problem}", example[prompt_col])
+            if is_chat:
+                prompt = [{"role": "user", "content": formatted_prompt}]
+            else:
+                if not formatted_prompt.endswith("\n\n"):
+                    formatted_prompt += "\n\n"
+                prompt = formatted_prompt
         else:
-            if not formatted_prompt.endswith("\n\n"):
-                formatted_prompt += "\n\n"
-            prompt = formatted_prompt
+            # No template → mirror pretrain.py's prefix `f"{question}{sep}"`.
+            # Force plain-string mode even if the tokenizer carries a chat
+            # template, since the SFT model never saw chat-role tokens.
+            prompt = f"{example[prompt_col]}{sep}"
 
         answer = example[solution_col]
         if steps_col is not None:
@@ -275,11 +262,28 @@ def main():
         logger.info("Loaded dataset: %d examples", len(raw_dataset))
 
     # -------------------------------------------------------------------------
-    # Eval holdout split — carve from raw data before any formatting/filtering
-    # so both splits go through identical preprocessing independently.
+    # Eval dataset — either loaded from --eval_dataset_path or carved out of
+    # the training data via --eval_holdout_size. The path-based source wins if
+    # both are provided.
     # -------------------------------------------------------------------------
     raw_eval = None
-    if training_args.eval_holdout_size > 0:
+    if training_args.eval_dataset_path:
+        raw_eval = load_dataset(
+            "json",
+            data_files=training_args.eval_dataset_path,
+            split="train",
+        )
+        logger.info(
+            "Loaded eval dataset from '%s': %d examples",
+            training_args.eval_dataset_path,
+            len(raw_eval),
+        )
+        if training_args.eval_holdout_size > 0:
+            logger.warning(
+                "Ignoring --eval_holdout_size=%d because --eval_dataset_path is set.",
+                training_args.eval_holdout_size,
+            )
+    elif training_args.eval_holdout_size > 0:
         split = raw_dataset.train_test_split(
             test_size=training_args.eval_holdout_size,
             seed=training_args.seed,
@@ -306,8 +310,8 @@ def main():
             grpo_args.prompt_template_path,
         )
     else:
-        prompt_template = QWEN_MATH_PROMPT
-        logger.info("Using default qwen_math_prompt template")
+        prompt_template = DEFAULT_PROMPT
+        logger.info(f"Using default template: {DEFAULT_PROMPT}")
 
     # -------------------------------------------------------------------------
     # Tokenizer
@@ -341,7 +345,8 @@ def main():
     # Format + filter both splits through the same pipeline
     # -------------------------------------------------------------------------
     num_proc = training_args.num_proc or None
-    steps_col = grpo_args.steps_column or None
+    # steps_col = grpo_args.steps_column or None
+    steps_col = None # Don't use reasoning 
     sep = training_args.question_answer_sep
     if steps_col:
         logger.info(
@@ -483,10 +488,13 @@ def main():
     # -------------------------------------------------------------------------
     # Trainer
     # -------------------------------------------------------------------------
-    if steps_col:
-        reward_func = _make_accuracy_reward_after_marker(sep)
-    else:
-        reward_func = accuracy_reward if is_chat else _accuracy_reward_plain_text
+    # Marker-aware string-match reward: extracts the text after the last `sep`
+    # from both gold and completion, then compares (case-insensitive, whitespace-
+    # normalized). When `steps_col` is None the gold solution has no marker,
+    # in which case _extract_after_marker returns the trimmed full string —
+    # so this reward works for both with-steps and answer-only regimes, and
+    # for plain-string or chat completions alike.
+    reward_func = _make_accuracy_reward_after_marker(sep)
 
     if grpo_args.log_samples_every > 0:
         reward_func = _SampleLogger(

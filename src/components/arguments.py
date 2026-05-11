@@ -229,18 +229,6 @@ class GRPOArguments:
         metadata={"help": "Column containing the ground-truth solution."},
     )
 
-    steps_column: Optional[str] = field(
-        default=None,
-        metadata={
-            "help": (
-                "Column containing a list[str] of reasoning steps. "
-                "When set, the solution used for GRPO training becomes "
-                "`<step1>\\n<step2>\\n... \\n## <final answer>`; the reward "
-                "compares only the text after the last '##' marker."
-            )
-        },
-    )
-
     prompt_template_path: Optional[str] = field(
         default=None,
         metadata={"help": "Path to a JSON file containing prompt templates."},
