@@ -24,9 +24,6 @@ logger = logging.getLogger(__name__)
 QWEN_MATH_PROMPT = "{problem}\nPlease reason step by step, and put your final answer within \\boxed{}."
 
 
-_STEPS_ANSWER_MARKER = "##"
-
-
 def _is_scaled_llama_checkpoint(config) -> bool:
     """Return True if `config` describes a checkpoint saved by ScaledLlamaForCausalLM.
 
@@ -124,7 +121,7 @@ def _accuracy_reward_plain_text(completions, solution, **kwargs):
     return accuracy_reward(completions=completions, solution=solution, **kwargs)
 
 
-def _extract_after_marker(text: str, marker: str = _STEPS_ANSWER_MARKER) -> str:
+def _extract_after_marker(text: str, marker: str) -> str:
     """Return text after the last occurrence of `marker`, trimmed.
 
     If `marker` is absent, returns the trimmed input unchanged so that
@@ -138,46 +135,51 @@ def _extract_after_marker(text: str, marker: str = _STEPS_ANSWER_MARKER) -> str:
     return text.rsplit(marker, 1)[1].strip()
 
 
-def _accuracy_reward_after_marker(completions, solution, **kwargs):
-    """Reward based only on the text after the final '##' marker.
+def _make_accuracy_reward_after_marker(marker: str):
+    """Build a reward function comparing only the text after the final `marker`.
 
     Both `solution` and each completion are stripped to just the portion
-    following the last '##' marker, then compared case-insensitively after
+    following the last `marker`, then compared case-insensitively after
     whitespace normalisation. Completions are accepted either as plain
     strings or as chat-format list[list[dict]] (GRPOTrainer's two modes).
     """
-    if not completions:
-        return []
 
-    first = completions[0]
-    if isinstance(first, str):
-        texts = [c if isinstance(c, str) else "" for c in completions]
-    else:
-        # chat format: list[list[dict]] — take the last assistant message
-        texts = []
-        for c in completions:
-            if isinstance(c, list) and c:
-                last = c[-1]
-                texts.append(last.get("content", "") if isinstance(last, dict) else "")
-            else:
-                texts.append("")
+    def _accuracy_reward_after_marker(completions, solution, **kwargs):
+        if not completions:
+            return []
 
-    rewards = []
-    for gold, pred in zip(solution, texts):
-        gold_ans = _extract_after_marker(gold)
-        pred_ans = _extract_after_marker(pred)
-        if not gold_ans or not pred_ans:
-            rewards.append(0.0)
-            continue
-        gold_norm = " ".join(gold_ans.lower().split())
-        pred_norm = " ".join(pred_ans.lower().split())
-        rewards.append(1.0 if gold_norm == pred_norm else 0.0)
-    return rewards
+        first = completions[0]
+        if isinstance(first, str):
+            texts = [c if isinstance(c, str) else "" for c in completions]
+        else:
+            # chat format: list[list[dict]] — take the last assistant message
+            texts = []
+            for c in completions:
+                if isinstance(c, list) and c:
+                    last = c[-1]
+                    texts.append(last.get("content", "") if isinstance(last, dict) else "")
+                else:
+                    texts.append("")
+
+        rewards = []
+        for gold, pred in zip(solution, texts):
+            gold_ans = _extract_after_marker(gold, marker)
+            pred_ans = _extract_after_marker(pred, marker)
+            if not gold_ans or not pred_ans:
+                rewards.append(0.0)
+                continue
+            gold_norm = " ".join(gold_ans.lower().split())
+            pred_norm = " ".join(pred_ans.lower().split())
+            rewards.append(1.0 if gold_norm == pred_norm else 0.0)
+        return rewards
+
+    _accuracy_reward_after_marker.__name__ = "accuracy_reward_after_marker"
+    return _accuracy_reward_after_marker
 
 
-def _prepare_split(raw, prompt_col, solution_col, steps_col, prompt_template, is_chat,
-                   tokenizer, filter_missing, filter_length, max_prompt_length,
-                   num_proc, label="train"):
+def _prepare_split(raw, prompt_col, solution_col, steps_col, sep, prompt_template,
+                   is_chat, tokenizer, filter_missing, filter_length,
+                   max_prompt_length, num_proc, label="train"):
     """Format and filter one dataset split (train or eval)."""
 
     def _format_for_grpo(example):
@@ -194,13 +196,13 @@ def _prepare_split(raw, prompt_col, solution_col, steps_col, prompt_template, is
             steps = example.get(steps_col) or []
             if isinstance(steps, str):
                 # Support both list[str] and a single pre-joined string.
-                steps_text = steps.strip()
+                step_list = [steps.strip()] if steps.strip() else []
             else:
-                steps_text = "\n".join(s for s in steps if s)
-            if steps_text:
-                solution = f"{steps_text}\n{_STEPS_ANSWER_MARKER} {answer}"
+                step_list = [s for s in steps if s]
+            if step_list:
+                solution = sep.join(step_list + [answer])
             else:
-                solution = f"{_STEPS_ANSWER_MARKER} {answer}"
+                solution = f"{sep}{answer}"
         else:
             solution = answer
         return {"prompt": prompt, "solution": solution}
@@ -340,12 +342,18 @@ def main():
     # -------------------------------------------------------------------------
     num_proc = training_args.num_proc or None
     steps_col = grpo_args.steps_column or None
+    sep = training_args.question_answer_sep
     if steps_col:
-        logger.info("Reasoning steps column: '%s' — using '##'-marker accuracy reward", steps_col)
+        logger.info(
+            "Reasoning steps column: '%s' — using '%s'-marker accuracy reward",
+            steps_col,
+            sep,
+        )
     shared_kwargs = dict(
         prompt_col=prompt_col,
         solution_col=solution_col,
         steps_col=steps_col,
+        sep=sep,
         prompt_template=prompt_template,
         is_chat=is_chat,
         tokenizer=tokenizer,
@@ -476,7 +484,7 @@ def main():
     # Trainer
     # -------------------------------------------------------------------------
     if steps_col:
-        reward_func = _accuracy_reward_after_marker
+        reward_func = _make_accuracy_reward_after_marker(sep)
     else:
         reward_func = accuracy_reward if is_chat else _accuracy_reward_plain_text
 

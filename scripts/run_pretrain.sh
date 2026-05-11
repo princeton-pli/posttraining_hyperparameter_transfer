@@ -61,11 +61,14 @@ dataset_name=${dataset_name:-""}
 dataset_config=${dataset_config:-""}
 dataset_split=${dataset_split:-"train"}
 
-# Column config: set text_column for plain text, or question/answer for Q+A
+# Column config: set text_column for plain text, or question/answer for Q+A.
+# Set steps_column (a list[str] field) to also train on reasoning steps:
+# text = <question><sep><step1><sep>...<sep><answer>, loss on steps + answer.
 text_column=${text_column:-""}
 question_column=${question_column:-"question"}
 answer_column=${answer_column:-"answer"}
-question_answer_sep=${question_answer_sep:-"\n"}
+steps_column=${steps_column:-"steps"}
+question_answer_sep=${question_answer_sep:-"##"}
 
 eval_holdout_size=${eval_holdout_size:-500}
 eval_dataset_path=${eval_dataset_path:-""}
@@ -129,6 +132,7 @@ OPTIONAL_ARGS=""
 [ -n "${dataset_name}" ]           && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_name ${dataset_name}"
 [ -n "${dataset_config}" ]         && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_config ${dataset_config}"
 [ -n "${text_column}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --text_column ${text_column}"
+[ -n "${steps_column}" ]           && OPTIONAL_ARGS="${OPTIONAL_ARGS} --steps_column ${steps_column}"
 [ -n "${eval_dataset_path}" ]      && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_dataset_path ${eval_dataset_path}"
 [ -n "${train_tokenized_cache}" ]  && OPTIONAL_ARGS="${OPTIONAL_ARGS} --train_tokenized_cache ${train_tokenized_cache}"
 [ -n "${eval_tokenized_cache}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_tokenized_cache ${eval_tokenized_cache}"

@@ -54,8 +54,8 @@ runs:
   - RUN_TAG: "pretrain_llama_graph_lr5e-4_256_depth4_nov20"
     model_name_or_path: "llama"
     from_pretrained: "False"
-    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_train.json"
-    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/prosqa_min_depth2_per_depth_target6_nodes15_test.json"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
     question_column: "question"
     answer_column: "answer"
     max_seq_length: 2048

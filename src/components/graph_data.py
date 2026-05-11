@@ -71,13 +71,19 @@ ENTITY_NAMES = [
     "Zoe", "Ryan", "Tina", "Quinn", "Riley", "Avery", "Jordan"
 ]
 
-# Syllables to synthesize pseudo-words for concepts
+# Two-letter syllables to synthesize pseudo-words for concepts.
+# 19 consonants x 5 vowels (CV) + 5 vowels x 9 consonants (VC)
+# = 95 + 45 = 140 unique 2-letter syllables.
 SYLLABLES = [
+    # CV (consonant + vowel)
     "ba", "be", "bi", "bo", "bu",
     "ca", "ce", "ci", "co", "cu",
     "da", "de", "di", "do", "du",
     "fa", "fe", "fi", "fo", "fu",
     "ga", "ge", "gi", "go", "gu",
+    "ha", "he", "hi", "ho", "hu",
+    "ja", "je", "ji", "jo", "ju",
+    "ka", "ke", "ki", "ko", "ku",
     "la", "le", "li", "lo", "lu",
     "ma", "me", "mi", "mo", "mu",
     "na", "ne", "ni", "no", "nu",
@@ -86,7 +92,15 @@ SYLLABLES = [
     "sa", "se", "si", "so", "su",
     "ta", "te", "ti", "to", "tu",
     "va", "ve", "vi", "vo", "vu",
+    "wa", "we", "wi", "wo", "wu",
+    "ya", "ye", "yi", "yo", "yu",
     "za", "ze", "zi", "zo", "zu",
+    # VC (vowel + consonant)
+    "ab", "ad", "al", "am", "an", "ap", "ar", "as", "at",
+    "eb", "ed", "el", "em", "en", "ep", "er", "es", "et",
+    "ib", "id", "il", "im", "in", "ip", "ir", "is", "it",
+    "ob", "od", "ol", "om", "on", "op", "or", "os", "ot",
+    "ub", "ud", "ul", "um", "un", "up", "ur", "us", "ut",
 ]
 
 
@@ -98,9 +112,11 @@ def unique_concept_names(k: int, rng: random.Random) -> List[str]:
     out: Set[str] = set()
     suffixes = ["pus", "rus", "nus", "bus", "tus", "lus", "mus", "vus"]
     while len(out) < k:
-        n_syl = 2 if rng.random() < 0.6 else 3
+        # n_syl = 2 if rng.random() < 0.6 else 3
+        n_syl = 1
         parts = [rng.choice(SYLLABLES) for _ in range(n_syl)]
-        name = ("".join(parts) + rng.choice(suffixes)).lower()
+        # name = ("".join(parts) + rng.choice(suffixes)).lower()
+        name = ("".join(parts)).lower()
         out.add(name)
     return list(out)
 
@@ -884,7 +900,7 @@ def main() -> int:
     for split, count in splits.items():
         print(f"Generating split '{split}' with {count} examples...")
         data = gen_split(count, split)
-        out_path = out_dir / f"prosqa_min_depth{args.min_depth}_per_depth_target{gen_defaults['per_depth_target_count']}_nodes{args.graph_nodes}_{split}.json"
+        out_path = out_dir / f"graph_simple_min_depth{args.min_depth}_per_depth_target{gen_defaults['per_depth_target_count']}_nodes{args.graph_nodes}_{split}.json"
         with out_path.open("w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
         print(f"[saved] {out_path} ({len(data)} examples)")

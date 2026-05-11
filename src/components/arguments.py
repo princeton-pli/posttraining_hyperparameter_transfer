@@ -142,9 +142,30 @@ class TrainingArguments(HFTrainingArguments):
         metadata={"help": "Column for the answer / completion (used when text_column is None)."},
     )
 
+    steps_column: Optional[str] = field(
+        default=None,
+        metadata={
+            "help": (
+                "Column containing a list[str] of reasoning steps. When set, the "
+                "training text becomes `<question><sep><step1><sep>...<sep><answer>`, "
+                "and the loss is applied to both the steps and the answer tokens "
+                "(question tokens remain masked)."
+            )
+        },
+    )
+
     question_answer_sep: str = field(
-        default="\n",
-        metadata={"help": "Separator inserted between question and answer when concatenating."},
+        default="##",
+        metadata={
+            "help": (
+                "Separator inserted between question, reasoning steps, and final "
+                "answer. Used by pretrain.py to build the SFT target "
+                "(`<question><sep><step1><sep>...<sep><answer>`) AND by train_grpo.py "
+                "as the answer marker — the GRPO reward compares only the text "
+                "after the last `<sep>` in both the gold solution and the model "
+                "completion. Defaults to '##'."
+            )
+        },
     )
 
     # -- Tokenization / sequence length --

@@ -55,6 +55,7 @@ dataset_split=${dataset_split:-"train"}
 prompt_column=${prompt_column:-"problem"}
 solution_column=${solution_column:-"solution"}
 steps_column=${steps_column:-""}
+question_answer_sep=${question_answer_sep:-"##"}
 prompt_template_path=${prompt_template_path:-""}
 prompt_template_key=${prompt_template_key:-""}
 filter_missing_solution=${filter_missing_solution:-True}
@@ -168,6 +169,7 @@ ${PYTHON} -m torch.distributed.run \
     --dataset_split ${dataset_split} \
     --prompt_column ${prompt_column} \
     --solution_column ${solution_column} \
+    --question_answer_sep "${question_answer_sep}" \
     --filter_missing_solution ${filter_missing_solution} \
     --filter_prompt_length ${filter_prompt_length} \
     --num_proc ${num_proc} \

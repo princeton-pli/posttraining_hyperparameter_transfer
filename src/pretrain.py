@@ -337,14 +337,25 @@ def _tokenize_raw(raw_dataset, tokenizer, data_args: TrainingArguments, num_proc
                 "prefix_len": [0] * len(tokenized["input_ids"]),
             }
     else:
-        # Question + answer mode: mask question tokens from the loss.
+        # Question + (optional steps) + answer mode: mask question tokens from the loss.
+        # When steps_column is set, the completion is `<step1><sep>...<sep><answer>`,
+        # so NTP loss covers both reasoning steps and the final answer.
         sep = data_args.question_answer_sep
+        steps_col = data_args.steps_column
 
         def tokenize_fn(examples):
             questions = examples[data_args.question_column]
             answers = examples[data_args.answer_column]
+            if steps_col:
+                steps_list = examples[steps_col]
+                completions = [
+                    sep.join(list(steps) + [a]) for steps, a in zip(steps_list, answers)
+                ]
+            else:
+                completions = list(answers)
+
             prefixes = [f"{q}{sep}" for q in questions]
-            fulls = [f"{q}{sep}{a}" for q, a in zip(questions, answers)]
+            fulls = [f"{p}{c}" for p, c in zip(prefixes, completions)]
 
             prefix_tok = tokenizer(prefixes, add_special_tokens=False, truncation=False)
             full_tok = tokenizer(fulls, add_special_tokens=False, truncation=False)
