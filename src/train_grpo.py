@@ -261,11 +261,6 @@ def main():
         )
         logger.info("Loaded dataset: %d examples", len(raw_dataset))
 
-    # -------------------------------------------------------------------------
-    # Eval dataset — either loaded from --eval_dataset_path or carved out of
-    # the training data via --eval_holdout_size. The path-based source wins if
-    # both are provided.
-    # -------------------------------------------------------------------------
     raw_eval = None
     if training_args.eval_dataset_path:
         raw_eval = load_dataset(

@@ -220,12 +220,12 @@ class GRPOArguments:
     )
 
     prompt_column: str = field(
-        default="problem",
+        default="question",
         metadata={"help": "Column containing the problem / prompt text."},
     )
 
     solution_column: str = field(
-        default="solution",
+        default="answer",
         metadata={"help": "Column containing the ground-truth solution."},
     )
 

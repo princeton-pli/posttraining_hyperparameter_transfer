@@ -35,18 +35,19 @@ runs:
   - RUN_TAG: "grpo_graph_lr1e-5_ng8"
     model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4"
     dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
     learning_rate: 1e-5
     max_steps: 1000
     num_generations: 8
     per_device_train_batch_size: 8
     max_prompt_length: 1024
-    max_completion_length: 512
+    max_completion_length: 128
     beta: 0.0
     epsilon: 0.2
-    eval_holdout_size: 500
     eval_strategy: "steps"
     eval_steps: 200
     save_steps: 1000
+    use_vllm: True
     run_name_postfix: "graph_lr1e-5_ng8"
     project_name: "posttraining-grpo"
     
