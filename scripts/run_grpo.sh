@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-gpu=10
 #SBATCH --mem-per-gpu=60G
 #SBATCH --gres=gpu:2
-#SBATCH --time=6:00:00
+#SBATCH --time=24:00:00
 #SBATCH --account=pli
 #SBATCH --partition=pli-c
 #SBATCH --output=outputs/slurm/grpo-%j.out
@@ -31,7 +31,8 @@ cd "$REPO_ROOT"
 num_gpus=${num_gpus:-$(nvidia-smi --query-gpu=name --format=csv,noheader | wc -l)}
 echo "[INFO] Number of GPUs: $num_gpus"
 
-PYTHON="${PYTHON:-$HOME/miniforge3/envs/posttrain/bin/python}"
+# PYTHON="${PYTHON:-$HOME/miniforge3/envs/posttrain/bin/python}"
+PYTHON="${PYTHON:-$HOME/miniforge3/bin/python}"
 master_port=${master_port:-$(${PYTHON} -c 'import socket; s=socket.socket(); s.bind(("", 0)); print(s.getsockname()[1]); s.close()')}
 
 # ============================================================================
@@ -61,6 +62,8 @@ prompt_template_path=${prompt_template_path:-""}
 prompt_template_key=${prompt_template_key:-""}
 filter_missing_solution=${filter_missing_solution:-True}
 filter_prompt_length=${filter_prompt_length:-True}
+train_tokenized_cache=${train_tokenized_cache:-""}
+eval_tokenized_cache=${eval_tokenized_cache:-""}
 num_proc=${num_proc:-4}
 
 # ============================================================================
@@ -69,12 +72,23 @@ num_proc=${num_proc:-4}
 
 beta=${beta:-0.0}
 epsilon=${epsilon:-0.2}
-num_generations=${num_generations:-8}
+epsilon_high=${epsilon_high:-""}
+num_iterations=${num_iterations:-1}
+scale_rewards=${scale_rewards:-group}
+loss_type=${loss_type:-dapo}
+importance_sampling_level=${importance_sampling_level:-token}
+num_generations=${num_generations:-16}
 generation_batch_size=${generation_batch_size:-""}
 max_prompt_length=${max_prompt_length:-1024}
 max_completion_length=${max_completion_length:-256}
+temperature=${temperature:-1.0}
+top_p=${top_p:-1.0}
+top_k=${top_k:-0}
+min_p=${min_p:-""}
+mask_truncated_completions=${mask_truncated_completions:-False}
+step_reward_weight=${step_reward_weight:-0.0}
 log_samples_every=${log_samples_every:-100}
-log_samples_n=${log_samples_n:-1}
+log_samples_n=${log_samples_n:-10}
 
 # ============================================================================
 # vLLM (rollout generation)
@@ -88,11 +102,14 @@ vllm_tensor_parallel_size=${vllm_tensor_parallel_size:-1}
 # TRAINING HYPERPARAMETERS
 # ============================================================================
 
-learning_rate=${learning_rate:-1e-6}
+learning_rate=${learning_rate:-1e-5}
 max_steps=${max_steps:-1000}
 per_device_train_batch_size=${per_device_train_batch_size:-1}
 total_batch_size=${total_batch_size:-256}
 gradient_accumulation_steps="${gradient_accumulation_steps:-$((total_batch_size / num_gpus / per_device_train_batch_size))}"
+warmup_steps=${warmup_steps:-100}
+weight_decay=${weight_decay:-0.0}
+min_lr_rate=${min_lr_rate:-0.5}
 logging_steps=${logging_steps:-200}
 eval_holdout_size=${eval_holdout_size:-0}
 eval_dataset_path=${eval_dataset_path:-""}
@@ -136,7 +153,11 @@ OPTIONAL_ARGS=""
 [ -n "${steps_column}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --steps_column ${steps_column}"
 [ -n "${prompt_template_path}" ]    && OPTIONAL_ARGS="${OPTIONAL_ARGS} --prompt_template_path ${prompt_template_path}"
 [ -n "${prompt_template_key}" ]     && OPTIONAL_ARGS="${OPTIONAL_ARGS} --prompt_template_key ${prompt_template_key}"
+[ -n "${train_tokenized_cache}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --train_tokenized_cache ${train_tokenized_cache}"
+[ -n "${eval_tokenized_cache}" ]    && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_tokenized_cache ${eval_tokenized_cache}"
 [ -n "${generation_batch_size}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --generation_batch_size ${generation_batch_size}"
+[ -n "${epsilon_high}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --epsilon_high ${epsilon_high}"
+[ -n "${min_p}" ]                   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --min_p ${min_p}"
 [ -n "${fsdp}" ]                    && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp \"${fsdp}\""
 [ -n "${fsdp_config}" ]             && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp_config ${fsdp_config}"
 
@@ -156,8 +177,10 @@ echo "[INFO] Num generations:      $num_generations"
 echo "[INFO] Batch size:           $per_device_train_batch_size x $gradient_accumulation_steps x $num_gpus"
 echo "[INFO] Max prompt length:    $max_prompt_length"
 echo "[INFO] Max completion len:   $max_completion_length"
+echo "[INFO] Temperature / top_p:   $temperature / $top_p"
 echo "[INFO] use_vllm:             $use_vllm"
 echo "[INFO] beta / epsilon:       $beta / $epsilon"
+echo "[INFO] loss / rewards:       $loss_type / $scale_rewards"
 echo "[INFO] Num GPUs:             $num_gpus"
 echo "[INFO] Output dir:           $output_dir"
 echo "============================================================================"
@@ -178,9 +201,18 @@ ${PYTHON} -m torch.distributed.run \
     --num_proc ${num_proc} \
     --beta ${beta} \
     --epsilon ${epsilon} \
+    --num_iterations ${num_iterations} \
+    --scale_rewards ${scale_rewards} \
+    --loss_type ${loss_type} \
+    --importance_sampling_level ${importance_sampling_level} \
     --num_generations ${num_generations} \
     --max_prompt_length ${max_prompt_length} \
     --max_completion_length ${max_completion_length} \
+    --temperature ${temperature} \
+    --top_p ${top_p} \
+    --top_k ${top_k} \
+    --mask_truncated_completions ${mask_truncated_completions} \
+    --step_reward_weight ${step_reward_weight} \
     --log_samples_every ${log_samples_every} \
     --log_samples_n ${log_samples_n} \
     --use_vllm ${use_vllm} \
@@ -192,6 +224,10 @@ ${PYTHON} -m torch.distributed.run \
     --max_steps ${max_steps} \
     --per_device_train_batch_size ${per_device_train_batch_size} \
     --gradient_accumulation_steps ${gradient_accumulation_steps} \
+    --warmup_steps ${warmup_steps} \
+    --weight_decay ${weight_decay} \
+    --lr_scheduler_type cosine_with_min_lr \
+    --lr_scheduler_kwargs "{\"min_lr_rate\": ${min_lr_rate}}" \
     --logging_steps ${logging_steps} \
     --eval_holdout_size ${eval_holdout_size} \
     --eval_strategy ${eval_strategy} \

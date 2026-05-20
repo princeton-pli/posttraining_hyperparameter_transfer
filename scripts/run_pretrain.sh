@@ -8,6 +8,7 @@
 #SBATCH --time=3:00:00
 #SBATCH --account=pli
 #SBATCH --partition=pli-c
+#SBATCH --qos=pli-cp
 #SBATCH --output=outputs/slurm/pretrain-%j.out
 #SBATCH --error=outputs/slurm/pretrain-%j.err
 
@@ -16,8 +17,8 @@
 module load proxy/default
 set -eo pipefail
 export WANDB_MODE="online"
-#export HF_HUB_OFFLINE=1
-#export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
 
 # ============================================================================
 # PATHS AND SETUP
@@ -29,7 +30,9 @@ cd "$REPO_ROOT"
 num_gpus=${num_gpus:-$(nvidia-smi --query-gpu=name --format=csv,noheader | wc -l)}
 echo "[INFO] Number of GPUs: $num_gpus"
 
-PYTHON="${PYTHON:-$HOME/miniforge3/envs/posttrain/bin/python}"
+# PYTHON="${PYTHON:-$HOME/miniforge3/envs/posttrain/bin/python}"
+PYTHON="${PYTHON:-$HOME/miniforge3/bin/python}"
+
 master_port=${master_port:-$(${PYTHON} -c 'import socket; s=socket.socket(); s.bind(("", 0)); print(s.getsockname()[1]); s.close()')}
 
 # ============================================================================

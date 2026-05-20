@@ -325,17 +325,34 @@ def _tokenize_raw(raw_dataset, tokenizer, data_args: TrainingArguments, num_proc
     """
 
     if data_args.text_column:
-        # Plain text mode: no question masking.
+        # Plain text mode (e.g. HuggingFaceFW/fineweb-edu): no question masking.
+        # Documents longer than max_seq_length are split into max_seq_length-sized
+        # chunks rather than silently dropped by the packing collator.
+        max_seq_len = int(data_args.max_seq_length)
+        eos_id = tokenizer.eos_token_id
+
         def tokenize_fn(examples):
             tokenized = tokenizer(
                 examples[data_args.text_column],
                 add_special_tokens=False,
                 truncation=False,
             )
-            return {
-                "input_ids": [ids + [tokenizer.eos_token_id] for ids in tokenized["input_ids"]],
-                "prefix_len": [0] * len(tokenized["input_ids"]),
-            }
+            out_ids: list = []
+            out_prefix: list = []
+            for ids in tokenized["input_ids"]:
+                ids = ids + [eos_id]
+                if not ids:
+                    continue
+                if len(ids) <= max_seq_len:
+                    out_ids.append(ids)
+                    out_prefix.append(0)
+                else:
+                    for start in range(0, len(ids), max_seq_len):
+                        chunk = ids[start : start + max_seq_len]
+                        if chunk:
+                            out_ids.append(chunk)
+                            out_prefix.append(0)
+            return {"input_ids": out_ids, "prefix_len": out_prefix}
     else:
         # Question + (optional steps) + answer mode: mask question tokens from the loss.
         # When steps_column is set, the completion is `<step1><sep>...<sep><answer>`,
@@ -569,7 +586,7 @@ def main():
     # Trainer
     # -------------------------------------------------------------------------
     use_completep = use_custom_scaling and bool(getattr(model.config, "proper_scaling", False))
-    trainer_cls = CompletePTrainer if use_completep else ScaledLRTrainer
+    trainer_cls = CompletePTrainer if use_completep else Trainer
     trainer = trainer_cls(
         model=model,
         args=training_args,

@@ -218,6 +218,30 @@ class GRPOArguments:
         default=0.2,
         metadata={"help": "Epsilon for the advantage clipping."},
     )
+    epsilon_high: Optional[float] = field(
+        default=None,
+        metadata={"help": "Optional upper clipping epsilon. If unset, TRL uses epsilon."},
+    )
+
+    num_iterations: int = field(
+        default=1,
+        metadata={"help": "Number of GRPO optimization iterations per rollout batch."},
+    )
+
+    scale_rewards: str = field(
+        default="group",
+        metadata={"help": "Reward scaling strategy: 'group', 'batch', or 'none'."},
+    )
+
+    loss_type: str = field(
+        default="dapo",
+        metadata={"help": "TRL GRPO loss type, e.g. 'dapo', 'grpo', 'bnpo', or 'dr_grpo'."},
+    )
+
+    importance_sampling_level: str = field(
+        default="token",
+        metadata={"help": "Importance sampling level for GRPO: 'token' or 'sequence'."},
+    )
 
     prompt_column: str = field(
         default="question",
@@ -258,6 +282,53 @@ class GRPOArguments:
     generation_batch_size: Optional[int] = field(
         default=None,
         metadata={"help": "Batch size for the generation (rollout) phase. Auto-computed if None."},
+    )
+
+    temperature: float = field(
+        default=1.0,
+        metadata={"help": "Sampling temperature for GRPO rollouts."},
+    )
+
+    top_p: float = field(
+        default=1.0,
+        metadata={"help": "Top-p nucleus sampling value for GRPO rollouts."},
+    )
+
+    top_k: int = field(
+        default=0,
+        metadata={"help": "Top-k sampling value for GRPO rollouts; 0 disables top-k filtering."},
+    )
+
+    min_p: Optional[float] = field(
+        default=None,
+        metadata={"help": "Optional min-p sampling value for GRPO rollouts."},
+    )
+
+    mask_truncated_completions: bool = field(
+        default=False,
+        metadata={"help": "Mask completions that hit max_completion_length without EOS."},
+    )
+
+    step_reward_weight: float = field(
+        default=0.0,
+        metadata={
+            "help": (
+                "Optional dense reward weight for gold reasoning steps when --steps_column is set. "
+                "0.0 keeps final-answer-only reward; values like 0.1-0.3 add partial credit."
+            )
+        },
+    )
+
+    reward_mode: str = field(
+        default="auto",
+        metadata={
+            "help": (
+                "Answer-extraction strategy for the GRPO reward. "
+                "'auto' picks based on dataset name: '\\boxed{}' for NuminaMath/MATH, "
+                "'####'/'###' for GSM-8K, otherwise the `question_answer_sep` marker. "
+                "Use 'marker', 'boxed', or 'gsm8k' to force a specific mode."
+            )
+        },
     )
 
     # -- vLLM --
@@ -302,5 +373,4 @@ class GRPOArguments:
         default=2,
         metadata={"help": "Number of samples to print per logging event."},
     )
-
 

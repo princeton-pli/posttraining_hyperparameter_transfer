@@ -71,31 +71,35 @@ runs:
   #   run_name_postfix: "256_depth4_graph_lr5e-4"
   #   project_name: "posttraining"
 
-  - RUN_TAG: "pretrain_llama_graph_lr1e-4_256_depth4"
-    model_name_or_path: "llama"
-    from_pretrained: "False"
-    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train.json"
-    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
-    question_column: "question"
-    answer_column: "answer"
-    max_seq_length: 2048
-    learning_rate: 1e-4
-    max_steps: 5000
-    per_device_train_batch_size: 16
-    warmup_steps: 200
-    weight_decay: 0.01
-    save_steps: 1000
-    eval_steps: 500
-    set_hidden_size: 256
-    set_num_hidden_layers: 4
-    run_name_postfix: "256_depth4_graph_lr1e-4"
-    project_name: "posttraining"
+  # - RUN_TAG: "pretrain_llama_graph_lr1e-4_256_depth4"
+  #   model_name_or_path: "llama"
+  #   from_pretrained: "False"
+  #   dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train.json"
+  #   eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train_tokenized"
+  #   eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test_tokenized"
+  #   question_column: "question"
+  #   answer_column: "answer"
+  #   max_seq_length: 2048
+  #   learning_rate: 1e-4
+  #   max_steps: 5000
+  #   per_device_train_batch_size: 16
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   save_steps: 1000
+  #   eval_steps: 500
+  #   set_hidden_size: 256
+  #   set_num_hidden_layers: 4
+  #   run_name_postfix: "256_depth4_graph_lr1e-4"
+  #   project_name: "posttraining"
   
   - RUN_TAG: "pretrain_llama_graph_lr1e-3_256_depth4"
     model_name_or_path: "llama"
     from_pretrained: "False"
     dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train.json"
     eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train_tokenized"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test_tokenized"
     question_column: "question"
     answer_column: "answer"
     max_seq_length: 2048
@@ -117,6 +121,8 @@ runs:
     from_pretrained: "False"
     dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train.json"
     eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train_tokenized"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test_tokenized"
     question_column: "question"
     answer_column: "answer"
     max_seq_length: 2048
@@ -137,6 +143,8 @@ runs:
     from_pretrained: "False"
     dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train.json"
     eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train_tokenized"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test_tokenized"
     question_column: "question"
     answer_column: "answer"
     max_seq_length: 2048
@@ -157,6 +165,8 @@ runs:
     from_pretrained: "False"
     dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train.json"
     eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train_tokenized"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test_tokenized"
     question_column: "question"
     answer_column: "answer"
     max_seq_length: 2048
@@ -172,6 +182,7 @@ runs:
     run_name_postfix: "512_depth4_graph_lr1e-3"
     project_name: "posttraining"
 
+  ######################################################
   # - RUN_TAG: "pretrain_llama_graph_lr1e-3_256_depth4"
   #   model_name_or_path: "llama"
   #   from_pretrained: "False"

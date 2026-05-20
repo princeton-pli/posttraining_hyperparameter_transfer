@@ -1,8 +1,9 @@
 import json
 import logging
 import os
+import re
 import torch
-from datasets import load_dataset
+from datasets import load_dataset, load_from_disk
 from transformers import (
     AutoConfig,
     AutoModelForCausalLM,
@@ -15,6 +16,7 @@ from trl import GRPOTrainer, GRPOConfig
 # from modeling_llama import ScaledLlamaForCausalLM
 from modeling_llama_nov20 import ScaledLlamaForCausalLM
 from components.arguments import TrainingArguments, GRPOArguments
+from pretrain import build_completep_adamw_param_groups
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -110,6 +112,40 @@ class _SampleLogger:
         return rewards
 
 
+class CompletePGRPOTrainer(GRPOTrainer):
+    """GRPOTrainer that keeps the CompleteP optimizer parameterization.
+
+    Pretraining uses width/depth-aware AdamW groups for scaled Llama checkpoints.
+    RL fine-tuning should preserve that optimizer geometry instead of falling
+    back to a single global learning rate for every parameter.
+    """
+
+    def create_optimizer(self):
+        if self.optimizer is not None:
+            return self.optimizer
+
+        if not bool(getattr(self.model.config, "proper_scaling", False)):
+            return super().create_optimizer()
+
+        optimizer_cls, optimizer_kwargs = self.get_optimizer_cls_and_kwargs(self.args)
+
+        lr_base = float(self.args.learning_rate)
+        wd_base = float(self.args.weight_decay)
+        eps_base = float(getattr(self.args, "adam_epsilon", 1e-8))
+
+        param_groups = build_completep_adamw_param_groups(
+            self.model,
+            lr_base=lr_base,
+            wd_base=wd_base,
+            eps_base=eps_base,
+        )
+
+        optimizer_kwargs.pop("lr", None)
+        optimizer_kwargs.pop("weight_decay", None)
+        self.optimizer = optimizer_cls(param_groups, **optimizer_kwargs)
+        return self.optimizer
+
+
 def _extract_after_marker(text: str, marker: str) -> str:
     """Return text after the last occurrence of `marker`, trimmed.
 
@@ -124,7 +160,21 @@ def _extract_after_marker(text: str, marker: str) -> str:
     return text.rsplit(marker, 1)[1].strip()
 
 
-def _make_accuracy_reward_after_marker(marker: str):
+def _split_marker_parts(text: str, marker: str) -> list[str]:
+    if not isinstance(text, str):
+        return []
+    if marker not in text:
+        stripped = text.strip()
+        return [stripped] if stripped else []
+    return [part.strip() for part in text.split(marker) if part.strip()]
+
+
+def _normalize_text(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+def _make_accuracy_reward_after_marker(marker: str, step_reward_weight: float = 0.0):
+    step_reward_weight = max(0.0, min(float(step_reward_weight), 1.0))
 
     def _accuracy_reward_after_marker(completions, solution, **kwargs):
         if not completions:
@@ -145,17 +195,155 @@ def _make_accuracy_reward_after_marker(marker: str):
 
         rewards = []
         for gold, pred in zip(solution, texts):
-            gold_ans = _extract_after_marker(gold, marker)
-            if not gold_ans or not pred:
+            gold_parts = _split_marker_parts(gold, marker)
+            gold_ans = gold_parts[-1] if gold_parts else ""
+            pred_ans = _extract_after_marker(pred, marker)
+            if not gold_ans or not pred_ans:
                 rewards.append(0.0)
                 continue
-            gold_norm = " ".join(gold_ans.lower().split())
-            pred_norm = " ".join(pred.lower().split())
-            rewards.append(1.0 if gold_norm in pred_norm else 0.0)
+            gold_norm = _normalize_text(gold_ans)
+            pred_ans_norm = _normalize_text(pred_ans)
+            final_reward = 1.0 if gold_norm in pred_ans_norm else 0.0
+
+            step_reward = 0.0
+            gold_steps = gold_parts[:-1]
+            if step_reward_weight > 0.0 and gold_steps:
+                pred_norm = _normalize_text(pred)
+                step_hits = [
+                    1.0
+                    for step in gold_steps
+                    if _normalize_text(step) and _normalize_text(step) in pred_norm
+                ]
+                step_reward = sum(step_hits) / len(gold_steps)
+
+            rewards.append((1.0 - step_reward_weight) * final_reward + step_reward_weight * step_reward)
         return rewards
 
     _accuracy_reward_after_marker.__name__ = "accuracy_reward_after_marker"
     return _accuracy_reward_after_marker
+
+
+# ---------------------------------------------------------------------------
+# Dataset-specific answer extractors
+# ---------------------------------------------------------------------------
+# `boxed` mode: extract the content of the last \boxed{...} in the text,
+# handling nested braces. Used for NuminaMath-CoT and MATH-style datasets
+# whose gold solutions end with \boxed{answer}.
+#
+# `gsm8k` mode: extract the text after the last `####` (or `###`) marker
+# and compare numerically. Used for openai/gsm8k whose gold answers end
+# with `#### <number>`.
+
+_BOXED_OPEN = re.compile(r"\\boxed\{")
+
+
+def _completion_to_text(c) -> str:
+    """Coerce a GRPO completion (str or chat list) to plain text."""
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list) and c:
+        last = c[-1]
+        if isinstance(last, dict):
+            return last.get("content", "") or ""
+    return ""
+
+
+def _extract_boxed(text: str) -> str | None:
+    """Return the content of the last `\\boxed{...}` in `text` (nested-brace aware)."""
+    if not isinstance(text, str):
+        return None
+    matches = list(_BOXED_OPEN.finditer(text))
+    if not matches:
+        return None
+    start = matches[-1].end()
+    depth = 1
+    pos = start
+    while pos < len(text) and depth > 0:
+        if text[pos] == "{":
+            depth += 1
+        elif text[pos] == "}":
+            depth -= 1
+        pos += 1
+    if depth != 0:
+        return None
+    return text[start : pos - 1].strip()
+
+
+def _normalize_math(s: str | None) -> str | None:
+    if s is None:
+        return None
+    s = s.strip()
+    s = re.sub(r"^\$+|\$+$", "", s).strip()
+    s = re.sub(r"\s+", " ", s)
+    return s
+
+
+def _extract_gsm8k(text: str) -> str | None:
+    """Return the text after the last `####`/`###` marker, comma-stripped."""
+    if not isinstance(text, str):
+        return None
+    for marker in ("####", "###"):
+        if marker in text:
+            candidate = text.rsplit(marker, 1)[-1].strip()
+            if candidate:
+                return candidate.replace(",", "").rstrip(".")
+    return None
+
+
+def _normalize_number(s: str | None) -> str | None:
+    if s is None:
+        return None
+    s = s.strip()
+    try:
+        return str(float(s))
+    except (ValueError, TypeError):
+        return s
+
+
+def _make_boxed_reward():
+    def _boxed_reward(completions, solution, **kwargs):
+        rewards = []
+        for gold, comp in zip(solution, completions):
+            pred_text = _completion_to_text(comp)
+            gold_ans = _normalize_math(_extract_boxed(gold))
+            pred_ans = _normalize_math(_extract_boxed(pred_text))
+            if not gold_ans or not pred_ans:
+                rewards.append(0.0)
+                continue
+            rewards.append(1.0 if gold_ans == pred_ans else 0.0)
+        return rewards
+
+    _boxed_reward.__name__ = "boxed_accuracy_reward"
+    return _boxed_reward
+
+
+def _make_gsm8k_reward():
+    def _gsm8k_reward(completions, solution, **kwargs):
+        rewards = []
+        for gold, comp in zip(solution, completions):
+            pred_text = _completion_to_text(comp)
+            gold_ans = _normalize_number(_extract_gsm8k(gold))
+            pred_ans = _normalize_number(_extract_gsm8k(pred_text))
+            if not gold_ans or not pred_ans:
+                rewards.append(0.0)
+                continue
+            rewards.append(1.0 if gold_ans == pred_ans else 0.0)
+        return rewards
+
+    _gsm8k_reward.__name__ = "gsm8k_accuracy_reward"
+    return _gsm8k_reward
+
+
+def _resolve_reward_mode(reward_mode: str, dataset_id: str | None) -> str:
+    """Resolve 'auto' to a concrete reward mode based on the dataset identifier."""
+    if reward_mode != "auto":
+        return reward_mode
+    name = (dataset_id or "").lower()
+    if "gsm8k" in name:
+        return "gsm8k"
+    if "numina" in name or "math" in name:
+        return "boxed"
+    return "marker"
 
 
 def _prepare_split(raw, prompt_col, solution_col, steps_col, sep, prompt_template,
@@ -218,6 +406,206 @@ def _prepare_split(raw, prompt_col, solution_col, steps_col, sep, prompt_templat
     return ds
 
 
+def _load_raw_for_grpo(
+    path_or_name: str | None,
+    *,
+    dataset_config: str | None = None,
+    dataset_split: str = "train",
+):
+    """Load a raw (untokenised, unformatted) dataset.
+
+    Resolution order, mirroring pretrain.py's `_load_raw`:
+      1. If the argument is a directory, try `load_from_disk` (Arrow).
+      2. If it is an existing file, load as JSONL.
+      3. Otherwise treat it as a HuggingFace Hub identifier.
+    Returns None if `path_or_name` is falsy.
+    """
+    if not path_or_name:
+        return None
+    if os.path.isdir(path_or_name):
+        try:
+            ds = load_from_disk(path_or_name)
+            logger.info("Loaded Arrow dataset from %s: %d examples", path_or_name, len(ds))
+            return ds
+        except Exception:
+            pass
+    if os.path.exists(path_or_name):
+        ds = load_dataset("json", data_files=path_or_name, split="train")
+        logger.info("Loaded JSONL dataset from %s: %d examples", path_or_name, len(ds))
+        return ds
+    kwargs = {}
+    if dataset_config:
+        kwargs["name"] = dataset_config
+    ds = load_dataset(path_or_name, split=dataset_split, **kwargs)
+    logger.info("Loaded HF dataset '%s': %d examples", path_or_name, len(ds))
+    return ds
+
+
+def _prepared_cache_metadata_path(cache_path: str) -> str:
+    return os.path.join(cache_path, "grpo_prepare_config.json")
+
+
+def _prepared_cache_matches(cache_path: str, expected: dict, label: str) -> bool:
+    metadata_path = _prepared_cache_metadata_path(cache_path)
+    if not os.path.exists(metadata_path):
+        if expected.get("steps_col") is None and not expected.get("prompt_template"):
+            logger.warning(
+                "[%s] Loading legacy prepared cache without metadata: %s",
+                label,
+                cache_path,
+            )
+            return True
+        logger.warning(
+            "[%s] Ignoring legacy prepared cache without metadata because the "
+            "current formatting uses steps or a prompt template: %s",
+            label,
+            cache_path,
+        )
+        return False
+
+    try:
+        with open(metadata_path) as f:
+            found = json.load(f)
+    except Exception as exc:
+        logger.warning("[%s] Ignoring unreadable prepared cache metadata %s: %s", label, metadata_path, exc)
+        return False
+
+    if found != expected:
+        logger.warning(
+            "[%s] Ignoring prepared cache with stale formatting metadata: %s",
+            label,
+            cache_path,
+        )
+        logger.warning("[%s] Expected cache metadata: %s", label, expected)
+        logger.warning("[%s] Found cache metadata: %s", label, found)
+        return False
+    return True
+
+
+def _save_prepared_cache(dataset, cache_path: str, metadata: dict, label: str) -> None:
+    if os.path.exists(cache_path):
+        logger.warning(
+            "[%s] Prepared cache path already exists but was not used; skipping save: %s",
+            label,
+            cache_path,
+        )
+        return
+    logger.info("Saving prepared %s cache: %s", label, cache_path)
+    dataset.save_to_disk(cache_path)
+    with open(_prepared_cache_metadata_path(cache_path), "w") as f:
+        json.dump(metadata, f, indent=2, sort_keys=True)
+
+
+def prepare_grpo_datasets(training_args, grpo_args, prompt_template, is_chat, tokenizer):
+    num_proc = training_args.num_proc or None
+    sep = training_args.question_answer_sep
+    steps_col = training_args.steps_column
+    cache_metadata = {
+        "prompt_col": grpo_args.prompt_column,
+        "solution_col": grpo_args.solution_column,
+        "steps_col": steps_col,
+        "sep": sep,
+        "prompt_template": prompt_template,
+        "is_chat": is_chat,
+        "filter_missing": grpo_args.filter_missing_solution,
+        "filter_length": grpo_args.filter_prompt_length,
+        "max_prompt_length": grpo_args.max_prompt_length,
+    }
+
+    shared_kwargs = dict(
+        prompt_col=grpo_args.prompt_column,
+        solution_col=grpo_args.solution_column,
+        steps_col=steps_col,
+        sep=sep,
+        prompt_template=prompt_template,
+        is_chat=is_chat,
+        tokenizer=tokenizer,
+        filter_missing=grpo_args.filter_missing_solution,
+        filter_length=grpo_args.filter_prompt_length,
+        max_prompt_length=grpo_args.max_prompt_length,
+        num_proc=num_proc,
+    )
+
+    # ---- Train ----
+    if (
+        training_args.train_tokenized_cache
+        and os.path.exists(training_args.train_tokenized_cache)
+        and _prepared_cache_matches(training_args.train_tokenized_cache, cache_metadata, "train")
+    ):
+        logger.info(
+            "Loading prepared train cache: %s",
+            training_args.train_tokenized_cache,
+        )
+        dataset = load_from_disk(training_args.train_tokenized_cache)
+    else:
+        raw = _load_raw_for_grpo(
+            training_args.dataset_path or training_args.dataset_name,
+            dataset_config=training_args.dataset_config,
+            dataset_split=training_args.dataset_split,
+        )
+        if raw is None:
+            raise ValueError("Must specify either --dataset_path or --dataset_name.")
+        dataset = _prepare_split(raw, **shared_kwargs, label="train")
+        if training_args.train_tokenized_cache:
+            _save_prepared_cache(dataset, training_args.train_tokenized_cache, cache_metadata, "train")
+
+    # ---- Eval ----
+    eval_dataset = None
+
+    if (
+        training_args.eval_tokenized_cache
+        and os.path.exists(training_args.eval_tokenized_cache)
+        and _prepared_cache_matches(training_args.eval_tokenized_cache, cache_metadata, "eval")
+    ):
+        logger.info(
+            "Loading prepared eval cache: %s",
+            training_args.eval_tokenized_cache,
+        )
+        eval_dataset = load_from_disk(training_args.eval_tokenized_cache)
+        if training_args.eval_dataset_path:
+            logger.warning(
+                "Ignoring --eval_dataset_path=%s because --eval_tokenized_cache is present.",
+                training_args.eval_dataset_path,
+            )
+        if training_args.eval_holdout_size > 0:
+            logger.warning(
+                "Ignoring --eval_holdout_size=%d because --eval_tokenized_cache is present.",
+                training_args.eval_holdout_size,
+            )
+
+    elif training_args.eval_dataset_path:
+        raw_eval = _load_raw_for_grpo(training_args.eval_dataset_path)
+        eval_dataset = _prepare_split(raw_eval, **shared_kwargs, label="eval")
+        if training_args.eval_tokenized_cache:
+            _save_prepared_cache(eval_dataset, training_args.eval_tokenized_cache, cache_metadata, "eval")
+        if training_args.eval_holdout_size > 0:
+            logger.warning(
+                "Ignoring --eval_holdout_size=%d because --eval_dataset_path is set.",
+                training_args.eval_holdout_size,
+            )
+
+    elif training_args.eval_holdout_size > 0:
+        split = dataset.train_test_split(
+            test_size=training_args.eval_holdout_size,
+            seed=training_args.seed,
+        )
+        dataset, eval_dataset = split["train"], split["test"]
+        logger.info(
+            "Carved eval holdout from prepared train: train=%d  eval=%d",
+            len(dataset),
+            len(eval_dataset),
+        )
+
+    logger.info(
+        "Final dataset: train=%d%s  columns=%s  is_chat=%s",
+        len(dataset),
+        f"  eval={len(eval_dataset)}" if eval_dataset is not None else "",
+        dataset.column_names,
+        is_chat,
+    )
+    return dataset, eval_dataset
+
+
 def main():
     parser = HfArgumentParser((TrainingArguments, GRPOArguments))
     training_args, grpo_args = parser.parse_args_into_dataclasses()
@@ -235,78 +623,6 @@ def main():
         os.environ["WANDB_NAME"] = training_args.run_name
 
     set_seed(training_args.seed)
-
-    # -------------------------------------------------------------------------
-    # Dataset
-    # -------------------------------------------------------------------------
-    if training_args.dataset_path:
-        raw_dataset = load_dataset(
-            "json",
-            data_files=training_args.dataset_path,
-            split="train",  # load_dataset always wraps local files under "train"
-        )
-        logger.info(
-            "Loaded local dataset from '%s': %d examples",
-            training_args.dataset_path,
-            len(raw_dataset),
-        )
-    else:
-        ds_kwargs = {}
-        if training_args.dataset_config:
-            ds_kwargs["name"] = training_args.dataset_config
-        raw_dataset = load_dataset(
-            training_args.dataset_name,
-            split=training_args.dataset_split,
-            **ds_kwargs,
-        )
-        logger.info("Loaded dataset: %d examples", len(raw_dataset))
-
-    raw_eval = None
-    if training_args.eval_dataset_path:
-        raw_eval = load_dataset(
-            "json",
-            data_files=training_args.eval_dataset_path,
-            split="train",
-        )
-        logger.info(
-            "Loaded eval dataset from '%s': %d examples",
-            training_args.eval_dataset_path,
-            len(raw_eval),
-        )
-        if training_args.eval_holdout_size > 0:
-            logger.warning(
-                "Ignoring --eval_holdout_size=%d because --eval_dataset_path is set.",
-                training_args.eval_holdout_size,
-            )
-    elif training_args.eval_holdout_size > 0:
-        split = raw_dataset.train_test_split(
-            test_size=training_args.eval_holdout_size,
-            seed=training_args.seed,
-        )
-        raw_dataset, raw_eval = split["train"], split["test"]
-        logger.info(
-            "Eval holdout split (raw): train=%d  eval=%d",
-            len(raw_dataset),
-            len(raw_eval),
-        )
-
-    # -------------------------------------------------------------------------
-    # Prompt template
-    # -------------------------------------------------------------------------
-    prompt_col = grpo_args.prompt_column
-    solution_col = grpo_args.solution_column
-
-    if grpo_args.prompt_template_path and grpo_args.prompt_template_key:
-        with open(grpo_args.prompt_template_path) as f:
-            prompt_template = json.load(f)[grpo_args.prompt_template_key]
-        logger.info(
-            "Loaded prompt template '%s' from %s",
-            grpo_args.prompt_template_key,
-            grpo_args.prompt_template_path,
-        )
-    else:
-        prompt_template = DEFAULT_PROMPT
-        logger.info(f"Using default template: {DEFAULT_PROMPT}")
 
     # -------------------------------------------------------------------------
     # Tokenizer
@@ -337,40 +653,30 @@ def main():
         )
 
     # -------------------------------------------------------------------------
-    # Format + filter both splits through the same pipeline
+    # Prompt template
     # -------------------------------------------------------------------------
-    num_proc = training_args.num_proc or None
-    # steps_col = grpo_args.steps_column or None
-    steps_col = None # Don't use reasoning 
-    sep = training_args.question_answer_sep
-    if steps_col:
+    if grpo_args.prompt_template_path and grpo_args.prompt_template_key:
+        with open(grpo_args.prompt_template_path) as f:
+            prompt_template = json.load(f)[grpo_args.prompt_template_key]
         logger.info(
-            "Reasoning steps column: '%s' — using '%s'-marker accuracy reward",
-            steps_col,
-            sep,
+            "Loaded prompt template '%s' from %s",
+            grpo_args.prompt_template_key,
+            grpo_args.prompt_template_path,
         )
-    shared_kwargs = dict(
-        prompt_col=prompt_col,
-        solution_col=solution_col,
-        steps_col=steps_col,
-        sep=sep,
+    else:
+        prompt_template = DEFAULT_PROMPT
+        logger.info(f"Using default template: {DEFAULT_PROMPT}")
+
+    # -------------------------------------------------------------------------
+    # Datasets (load + format + filter, with optional Arrow caching)
+    # -------------------------------------------------------------------------
+    sep = training_args.question_answer_sep
+    dataset, eval_dataset = prepare_grpo_datasets(
+        training_args=training_args,
+        grpo_args=grpo_args,
         prompt_template=prompt_template,
         is_chat=is_chat,
         tokenizer=tokenizer,
-        filter_missing=grpo_args.filter_missing_solution,
-        filter_length=grpo_args.filter_prompt_length,
-        max_prompt_length=grpo_args.max_prompt_length,
-        num_proc=num_proc,
-    )
-    dataset = _prepare_split(raw_dataset, **shared_kwargs, label="train")
-    eval_dataset = _prepare_split(raw_eval, **shared_kwargs, label="eval") if raw_eval is not None else None
-
-    logger.info(
-        "Final dataset: train=%d%s  columns=%s  is_chat=%s",
-        len(dataset),
-        f"  eval={len(eval_dataset)}" if eval_dataset is not None else "",
-        dataset.column_names,
-        is_chat,
     )
 
     # -------------------------------------------------------------------------
@@ -439,10 +745,18 @@ def main():
         per_device_train_batch_size=training_args.per_device_train_batch_size,
         gradient_accumulation_steps=training_args.gradient_accumulation_steps,
         learning_rate=training_args.learning_rate,
+        warmup_steps=training_args.warmup_steps,
+        weight_decay=training_args.weight_decay,
+        lr_scheduler_type=training_args.lr_scheduler_type,
+        lr_scheduler_kwargs=training_args.lr_scheduler_kwargs,
         logging_steps=training_args.logging_steps,
         # max_prompt_length=grpo_args.max_prompt_length,
         max_completion_length=grpo_args.max_completion_length,
         num_generations=grpo_args.num_generations,
+        temperature=grpo_args.temperature,
+        top_p=grpo_args.top_p,
+        top_k=grpo_args.top_k,
+        min_p=grpo_args.min_p,
         seed=training_args.seed,
         bf16=getattr(training_args, "bf16", False),
         gradient_checkpointing=getattr(training_args, "gradient_checkpointing", False),
@@ -456,6 +770,12 @@ def main():
         use_vllm=grpo_args.use_vllm,
         beta=grpo_args.beta,
         epsilon=grpo_args.epsilon,
+        epsilon_high=grpo_args.epsilon_high,
+        num_iterations=grpo_args.num_iterations,
+        scale_rewards=grpo_args.scale_rewards,
+        loss_type=grpo_args.loss_type,
+        importance_sampling_level=grpo_args.importance_sampling_level,
+        mask_truncated_completions=grpo_args.mask_truncated_completions,
     )
 
     if grpo_args.generation_batch_size is not None:
@@ -483,13 +803,31 @@ def main():
     # -------------------------------------------------------------------------
     # Trainer
     # -------------------------------------------------------------------------
-    # Marker-aware string-match reward: extracts the text after the last `sep`
-    # from both gold and completion, then compares (case-insensitive, whitespace-
-    # normalized). When `steps_col` is None the gold solution has no marker,
-    # in which case _extract_after_marker returns the trimmed full string —
-    # so this reward works for both with-steps and answer-only regimes, and
-    # for plain-string or chat completions alike.
-    reward_func = _make_accuracy_reward_after_marker(sep)
+    # Reward mode is dataset-specific:
+    #   - 'boxed'  : extract \boxed{...} from completion + gold (NuminaMath/MATH)
+    #   - 'gsm8k'  : extract numerical answer after ####/### (openai/gsm8k)
+    #   - 'marker' : extract text after the last `sep` from both, then compare
+    #                (case-insensitive, whitespace-normalized). Works for both
+    #                with-steps and answer-only SFT-prepared data, and for
+    #                plain-string or chat completions alike.
+    dataset_id = training_args.dataset_path or training_args.dataset_name
+    reward_mode = _resolve_reward_mode(grpo_args.reward_mode, dataset_id)
+    logger.info("Reward mode: %s (requested=%s, dataset=%s)",
+                reward_mode, grpo_args.reward_mode, dataset_id)
+    if reward_mode == "boxed":
+        reward_func = _make_boxed_reward()
+    elif reward_mode == "gsm8k":
+        reward_func = _make_gsm8k_reward()
+    elif reward_mode == "marker":
+        reward_func = _make_accuracy_reward_after_marker(
+            sep,
+            step_reward_weight=grpo_args.step_reward_weight,
+        )
+    else:
+        raise ValueError(
+            f"Unknown reward_mode={grpo_args.reward_mode!r}. "
+            "Expected one of: 'auto', 'marker', 'boxed', 'gsm8k'."
+        )
 
     if grpo_args.log_samples_every > 0:
         reward_func = _SampleLogger(
@@ -503,7 +841,15 @@ def main():
             grpo_args.log_samples_n,
         )
 
-    trainer = GRPOTrainer(
+    trainer_cls = (
+        CompletePGRPOTrainer
+        if bool(getattr(model.config, "proper_scaling", False))
+        else GRPOTrainer
+    )
+    if trainer_cls is CompletePGRPOTrainer:
+        logger.info("Using CompleteP-aware GRPO optimizer parameter groups.")
+
+    trainer = trainer_cls(
         model=model,
         reward_funcs=reward_func,
         train_dataset=dataset,
