@@ -16,6 +16,7 @@ from trl import GRPOTrainer, GRPOConfig
 # from modeling_llama import ScaledLlamaForCausalLM
 from modeling_llama_nov20 import ScaledLlamaForCausalLM
 from components.arguments import TrainingArguments, GRPOArguments
+from components.graph_reward import make_graph_path_reward
 from pretrain import build_completep_adamw_param_groups
 
 logging.basicConfig(level=logging.INFO)
@@ -334,6 +335,95 @@ def _make_gsm8k_reward():
     return _gsm8k_reward
 
 
+# ProsQA-style gold answers look like "Noah is a nofotupus." — subject phrase,
+# then "is a" / "is an", then a single made-up word.
+_GRAPH_GOLD_RE = re.compile(
+    r"^(.+?)\s+is\s+an?\s+([A-Za-z][A-Za-z0-9_-]*)\s*\.?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _parse_graph_subject_type(answer: str) -> tuple[str, str] | None:
+    """Parse 'Noah is a ho.' → ('Noah', 'ho'); return None on no match."""
+    if not isinstance(answer, str):
+        return None
+    m = _GRAPH_GOLD_RE.match(answer.strip())
+    if not m:
+        return None
+    return m.group(1).strip(), m.group(2).strip()
+
+
+def _prompt_to_text(p) -> str:
+    """Coerce a GRPO prompt (str or chat list) to plain text — concatenates
+    user-message contents for chat prompts so the question is always visible."""
+    if isinstance(p, str):
+        return p
+    if isinstance(p, list):
+        parts = []
+        for msg in p:
+            if isinstance(msg, dict):
+                parts.append(msg.get("content", "") or "")
+        return "\n".join(parts)
+    return ""
+
+
+def _make_graph_reward(marker: str):
+    """Reward 1.0 iff the completion contains '<subject> is a/an <gold_type>'
+    AND does NOT contain '<subject> is a/an <wrong_option>', where wrong_option
+    is the other choice in the question's 'Is X a A or B' pattern. Falls back
+    to just requiring the gold phrase if the question can't be parsed."""
+
+    def _graph_reward(completions, solution, prompts=None, **kwargs):
+        rewards = []
+        for i, (gold, comp) in enumerate(zip(solution, completions)):
+            pred_text = _completion_to_text(comp)
+            gold_parts = _split_marker_parts(gold, marker)
+            gold_final = gold_parts[-1] if gold_parts else gold
+            parsed = _parse_graph_subject_type(gold_final)
+            if not parsed:
+                rewards.append(0.0)
+                continue
+            subject, gold_type = parsed
+
+            correct_pat = re.compile(
+                rf"\b{re.escape(subject)}\s+is\s+an?\s+{re.escape(gold_type)}\b",
+                re.IGNORECASE,
+            )
+            if not correct_pat.search(pred_text):
+                rewards.append(0.0)
+                continue
+
+            wrong_type = None
+            if prompts is not None and i < len(prompts):
+                prompt_text = _prompt_to_text(prompts[i])
+                qm = re.search(
+                    rf"Is\s+{re.escape(subject)}\s+an?\s+([A-Za-z][A-Za-z0-9_-]*)\s+or\s+(?:an?\s+)?([A-Za-z][A-Za-z0-9_-]*)",
+                    prompt_text,
+                    re.IGNORECASE,
+                )
+                if qm:
+                    opt1, opt2 = qm.group(1), qm.group(2)
+                    if opt1.lower() == gold_type.lower():
+                        wrong_type = opt2
+                    elif opt2.lower() == gold_type.lower():
+                        wrong_type = opt1
+
+            if wrong_type:
+                wrong_pat = re.compile(
+                    rf"\b{re.escape(subject)}\s+is\s+an?\s+{re.escape(wrong_type)}\b",
+                    re.IGNORECASE,
+                )
+                if wrong_pat.search(pred_text):
+                    rewards.append(0.0)
+                    continue
+
+            rewards.append(1.0)
+        return rewards
+
+    _graph_reward.__name__ = "graph_exclusive_answer_reward"
+    return _graph_reward
+
+
 def _resolve_reward_mode(reward_mode: str, dataset_id: str | None) -> str:
     """Resolve 'auto' to a concrete reward mode based on the dataset identifier."""
     if reward_mode != "auto":
@@ -343,6 +433,10 @@ def _resolve_reward_mode(reward_mode: str, dataset_id: str | None) -> str:
         return "gsm8k"
     if "numina" in name or "math" in name:
         return "boxed"
+    if "graph" in name or "prosqa" in name:
+        # Default to the hack-resistant proof-verifying reward. The legacy
+        # substring 'graph' reward is still selectable explicitly.
+        return "graph_path"
     return "marker"
 
 
@@ -818,6 +912,10 @@ def main():
         reward_func = _make_boxed_reward()
     elif reward_mode == "gsm8k":
         reward_func = _make_gsm8k_reward()
+    elif reward_mode == "graph":
+        reward_func = _make_graph_reward(sep)
+    elif reward_mode == "graph_path":
+        reward_func = make_graph_path_reward(sep)
     elif reward_mode == "marker":
         reward_func = _make_accuracy_reward_after_marker(
             sep,
@@ -826,7 +924,7 @@ def main():
     else:
         raise ValueError(
             f"Unknown reward_mode={grpo_args.reward_mode!r}. "
-            "Expected one of: 'auto', 'marker', 'boxed', 'gsm8k'."
+            "Expected one of: 'auto', 'marker', 'boxed', 'gsm8k', 'graph', 'graph_path'."
         )
 
     if grpo_args.log_samples_every > 0:

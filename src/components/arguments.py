@@ -325,8 +325,15 @@ class GRPOArguments:
             "help": (
                 "Answer-extraction strategy for the GRPO reward. "
                 "'auto' picks based on dataset name: '\\boxed{}' for NuminaMath/MATH, "
-                "'####'/'###' for GSM-8K, otherwise the `question_answer_sep` marker. "
-                "Use 'marker', 'boxed', or 'gsm8k' to force a specific mode."
+                "'####'/'###' for GSM-8K, 'graph_path' for ProsQA/graph, otherwise "
+                "the `question_answer_sep` marker. Use 'marker', 'boxed', 'gsm8k', "
+                "'graph', or 'graph_path' to force a specific mode. 'graph_path' "
+                "(recommended, hack-resistant) rewards 1.0 only if the completion "
+                "is a valid, minimal, hallucination-free proof: a connected chain "
+                "of real prompt edges from the subject ending exactly at the "
+                "correct option, with no extra statements. The legacy 'graph' mode "
+                "only checks the gold phrase appears and the wrong option does "
+                "not, which is hackable by enumerating all reachable facts."
             )
         },
     )

@@ -87,6 +87,7 @@ top_k=${top_k:-0}
 min_p=${min_p:-""}
 mask_truncated_completions=${mask_truncated_completions:-False}
 step_reward_weight=${step_reward_weight:-0.0}
+reward_mode=${reward_mode:-auto}
 log_samples_every=${log_samples_every:-100}
 log_samples_n=${log_samples_n:-10}
 
@@ -213,6 +214,7 @@ ${PYTHON} -m torch.distributed.run \
     --top_k ${top_k} \
     --mask_truncated_completions ${mask_truncated_completions} \
     --step_reward_weight ${step_reward_weight} \
+    --reward_mode ${reward_mode} \
     --log_samples_every ${log_samples_every} \
     --log_samples_n ${log_samples_n} \
     --use_vllm ${use_vllm} \

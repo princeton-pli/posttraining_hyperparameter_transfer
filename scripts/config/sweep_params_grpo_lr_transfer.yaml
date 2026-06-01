@@ -1,0 +1,371 @@
+# GRPO Learning-Rate Transfer sweep (CompleteP / muP-style)
+# =============================================================================
+# Goal: show that the best GRPO base learning rate (eta0) at the SMALL width
+# (hidden=256) is also the best at the LARGER width (hidden=512). Under the
+# CompleteP parameterization, CompletePGRPOTrainer rescales eta0 per parameter
+# by width, so the *same* eta0 should be optimal across widths -> "LR transfer".
+#
+# Design
+#   * 2 widths: hidden 256 and 512 (both depth 4, base_hidden_size=512).
+#   * Init from the matched best pretrained checkpoints (pretrain lr 5e-4 had
+#     the lowest pretrain eval_loss at both widths), so the only thing that
+#     differs between the two curves is the width.
+#   * Sweep eta0 over a log grid; --learning_rate IS eta0 (lr_base) because the
+#     CompleteP optimizer groups scale it internally (see
+#     pretrain.build_completep_adamw_param_groups + CompletePGRPOTrainer).
+#   * reward_mode resolves to 'graph_path' (hack-resistant proof verifier):
+#     reward 1.0 only for a valid, minimal, hallucination-free proof. This
+#     removes the enumeration / lucky-final-answer hacks that made earlier runs
+#     either not learn or game the reward, and gives a clean accuracy signal
+#     with real head-room (SFT proof-accuracy is well below 1.0).
+#
+# Metric for the transfer plot: eval_reward (= test proof-accuracy), logged
+# every eval_steps to each run's trainer_state.json. Plot eval_reward vs eta0
+# with one curve per width (src/plot_grpo_lr_transfer.py). Transfer = the two
+# curves peak at the same eta0.
+#
+# Usage:
+#   SWEEP_PARAMS_YAML=scripts/config/sweep_params_grpo_lr_transfer.yaml \
+#     ./scripts/submit_grpo.sh
+#
+# Each run requests 2 GPUs (run_grpo.sh default). 12 runs total.
+# =============================================================================
+
+runs:
+  # --- width 256 -------------------------------------------------------------
+  - RUN_TAG: "lrt_w256_eta1e-5"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k_prepared_grpo"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/test_prepared_grpo"
+    prompt_column: "question"
+    solution_column: "answer"
+    reward_mode: "graph_path"
+    learning_rate: 1e-5
+    max_steps: 1500
+    num_generations: 16
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 128
+    temperature: 1.0
+    beta: 0.0
+    epsilon: 0.2
+    warmup_steps: 50
+    eval_strategy: "steps"
+    eval_steps: 100
+    save_steps: 1500
+    save_total_limit: 1
+    logging_steps: 10
+    use_vllm: True
+    project_name: "posttraining-grpo-lr-transfer"
+    run_name_postfix: "lrt_w256"
+
+  - RUN_TAG: "lrt_w256_eta3e-5"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k_prepared_grpo"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/test_prepared_grpo"
+    prompt_column: "question"
+    solution_column: "answer"
+    reward_mode: "graph_path"
+    learning_rate: 3e-5
+    max_steps: 1500
+    num_generations: 16
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 128
+    temperature: 1.0
+    beta: 0.0
+    epsilon: 0.2
+    warmup_steps: 50
+    eval_strategy: "steps"
+    eval_steps: 100
+    save_steps: 1500
+    save_total_limit: 1
+    logging_steps: 10
+    use_vllm: True
+    project_name: "posttraining-grpo-lr-transfer"
+    run_name_postfix: "lrt_w256"
+
+  - RUN_TAG: "lrt_w256_eta1e-4"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k_prepared_grpo"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/test_prepared_grpo"
+    prompt_column: "question"
+    solution_column: "answer"
+    reward_mode: "graph_path"
+    learning_rate: 1e-4
+    max_steps: 1500
+    num_generations: 16
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 128
+    temperature: 1.0
+    beta: 0.0
+    epsilon: 0.2
+    warmup_steps: 50
+    eval_strategy: "steps"
+    eval_steps: 100
+    save_steps: 1500
+    save_total_limit: 1
+    logging_steps: 10
+    use_vllm: True
+    project_name: "posttraining-grpo-lr-transfer"
+    run_name_postfix: "lrt_w256"
+
+  - RUN_TAG: "lrt_w256_eta3e-4"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k_prepared_grpo"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/test_prepared_grpo"
+    prompt_column: "question"
+    solution_column: "answer"
+    reward_mode: "graph_path"
+    learning_rate: 3e-4
+    max_steps: 1500
+    num_generations: 16
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 128
+    temperature: 1.0
+    beta: 0.0
+    epsilon: 0.2
+    warmup_steps: 50
+    eval_strategy: "steps"
+    eval_steps: 100
+    save_steps: 1500
+    save_total_limit: 1
+    logging_steps: 10
+    use_vllm: True
+    project_name: "posttraining-grpo-lr-transfer"
+    run_name_postfix: "lrt_w256"
+
+  - RUN_TAG: "lrt_w256_eta1e-3"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k_prepared_grpo"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/test_prepared_grpo"
+    prompt_column: "question"
+    solution_column: "answer"
+    reward_mode: "graph_path"
+    learning_rate: 1e-3
+    max_steps: 1500
+    num_generations: 16
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 128
+    temperature: 1.0
+    beta: 0.0
+    epsilon: 0.2
+    warmup_steps: 50
+    eval_strategy: "steps"
+    eval_steps: 100
+    save_steps: 1500
+    save_total_limit: 1
+    logging_steps: 10
+    use_vllm: True
+    project_name: "posttraining-grpo-lr-transfer"
+    run_name_postfix: "lrt_w256"
+
+  - RUN_TAG: "lrt_w256_eta3e-3"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k_prepared_grpo"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/test_prepared_grpo"
+    prompt_column: "question"
+    solution_column: "answer"
+    reward_mode: "graph_path"
+    learning_rate: 3e-3
+    max_steps: 1500
+    num_generations: 16
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 128
+    temperature: 1.0
+    beta: 0.0
+    epsilon: 0.2
+    warmup_steps: 50
+    eval_strategy: "steps"
+    eval_steps: 100
+    save_steps: 1500
+    save_total_limit: 1
+    logging_steps: 10
+    use_vllm: True
+    project_name: "posttraining-grpo-lr-transfer"
+    run_name_postfix: "lrt_w256"
+
+  # --- width 512 -------------------------------------------------------------
+  - RUN_TAG: "lrt_w512_eta1e-5"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_512_depth4_graph_lr5e-4"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k_prepared_grpo"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/test_prepared_grpo"
+    prompt_column: "question"
+    solution_column: "answer"
+    reward_mode: "graph_path"
+    learning_rate: 1e-5
+    max_steps: 1500
+    num_generations: 16
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 128
+    temperature: 1.0
+    beta: 0.0
+    epsilon: 0.2
+    warmup_steps: 50
+    eval_strategy: "steps"
+    eval_steps: 100
+    save_steps: 1500
+    save_total_limit: 1
+    logging_steps: 10
+    use_vllm: True
+    project_name: "posttraining-grpo-lr-transfer"
+    run_name_postfix: "lrt_w512"
+
+  - RUN_TAG: "lrt_w512_eta3e-5"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_512_depth4_graph_lr5e-4"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k_prepared_grpo"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/test_prepared_grpo"
+    prompt_column: "question"
+    solution_column: "answer"
+    reward_mode: "graph_path"
+    learning_rate: 3e-5
+    max_steps: 1500
+    num_generations: 16
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 128
+    temperature: 1.0
+    beta: 0.0
+    epsilon: 0.2
+    warmup_steps: 50
+    eval_strategy: "steps"
+    eval_steps: 100
+    save_steps: 1500
+    save_total_limit: 1
+    logging_steps: 10
+    use_vllm: True
+    project_name: "posttraining-grpo-lr-transfer"
+    run_name_postfix: "lrt_w512"
+
+  - RUN_TAG: "lrt_w512_eta1e-4"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_512_depth4_graph_lr5e-4"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k_prepared_grpo"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/test_prepared_grpo"
+    prompt_column: "question"
+    solution_column: "answer"
+    reward_mode: "graph_path"
+    learning_rate: 1e-4
+    max_steps: 1500
+    num_generations: 16
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 128
+    temperature: 1.0
+    beta: 0.0
+    epsilon: 0.2
+    warmup_steps: 50
+    eval_strategy: "steps"
+    eval_steps: 100
+    save_steps: 1500
+    save_total_limit: 1
+    logging_steps: 10
+    use_vllm: True
+    project_name: "posttraining-grpo-lr-transfer"
+    run_name_postfix: "lrt_w512"
+
+  - RUN_TAG: "lrt_w512_eta3e-4"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_512_depth4_graph_lr5e-4"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k_prepared_grpo"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/test_prepared_grpo"
+    prompt_column: "question"
+    solution_column: "answer"
+    reward_mode: "graph_path"
+    learning_rate: 3e-4
+    max_steps: 1500
+    num_generations: 16
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 128
+    temperature: 1.0
+    beta: 0.0
+    epsilon: 0.2
+    warmup_steps: 50
+    eval_strategy: "steps"
+    eval_steps: 100
+    save_steps: 1500
+    save_total_limit: 1
+    logging_steps: 10
+    use_vllm: True
+    project_name: "posttraining-grpo-lr-transfer"
+    run_name_postfix: "lrt_w512"
+
+  - RUN_TAG: "lrt_w512_eta1e-3"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_512_depth4_graph_lr5e-4"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k_prepared_grpo"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/test_prepared_grpo"
+    prompt_column: "question"
+    solution_column: "answer"
+    reward_mode: "graph_path"
+    learning_rate: 1e-3
+    max_steps: 1500
+    num_generations: 16
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 128
+    temperature: 1.0
+    beta: 0.0
+    epsilon: 0.2
+    warmup_steps: 50
+    eval_strategy: "steps"
+    eval_steps: 100
+    save_steps: 1500
+    save_total_limit: 1
+    logging_steps: 10
+    use_vllm: True
+    project_name: "posttraining-grpo-lr-transfer"
+    run_name_postfix: "lrt_w512"
+
+  - RUN_TAG: "lrt_w512_eta3e-3"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr5e-4_512_depth4_graph_lr5e-4"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/train_subset20k_prepared_grpo"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/lr_transfer/test_prepared_grpo"
+    prompt_column: "question"
+    solution_column: "answer"
+    reward_mode: "graph_path"
+    learning_rate: 3e-3
+    max_steps: 1500
+    num_generations: 16
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 128
+    temperature: 1.0
+    beta: 0.0
+    epsilon: 0.2
+    warmup_steps: 50
+    eval_strategy: "steps"
+    eval_steps: 100
+    save_steps: 1500
+    save_total_limit: 1
+    logging_steps: 10
+    use_vllm: True
+    project_name: "posttraining-grpo-lr-transfer"
+    run_name_postfix: "lrt_w512"

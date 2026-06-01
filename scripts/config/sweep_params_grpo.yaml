@@ -148,32 +148,7 @@ runs:
 
   ## SmolLM
   # HuggingFaceTB/SmolLM-135M-Instruct
-  - RUN_TAG: "smollm_lr5e-5_512_depth4_step_reward_0.4_10k_steps_dr_grpo_sequence"
-    model_name_or_path: "HuggingFaceTB/SmolLM-135M-Instruct"
-    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train.json"
-    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
-    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train_smollm_tokenized_grpo"
-    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test_smollm_tokenized_grpo"
-    learning_rate: 5e-5
-    max_steps: 10000
-    num_generations: 16
-    per_device_train_batch_size: 8
-    max_prompt_length: 1024
-    max_completion_length: 128
-    importance_sampling_level: "sequence"
-    loss_type: "dr_grpo"
-    steps_column: "steps"
-    step_reward_weight: 0.4
-    beta: 0.0
-    epsilon: 0.2
-    eval_strategy: "steps"
-    eval_steps: 200
-    save_steps: 1000
-    use_vllm: True
-    run_name_postfix: "smollm_graph_lr5e-5_512_depth4_step_reward_0.4_10k_steps_dr_grpo_sequence"
-    project_name: "posttraining-grpo"
-
-  # - RUN_TAG: "smollm_lr5e-5_256_depth4_step_reward_0.4_10k_steps"
+  # - RUN_TAG: "smollm_lr5e-5_512_depth4_step_reward_0.4_10k_steps_dr_grpo_sequence"
   #   model_name_or_path: "HuggingFaceTB/SmolLM-135M-Instruct"
   #   dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train.json"
   #   eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
@@ -185,6 +160,8 @@ runs:
   #   per_device_train_batch_size: 8
   #   max_prompt_length: 1024
   #   max_completion_length: 128
+  #   importance_sampling_level: "sequence"
+  #   loss_type: "dr_grpo"
   #   steps_column: "steps"
   #   step_reward_weight: 0.4
   #   beta: 0.0
@@ -193,8 +170,31 @@ runs:
   #   eval_steps: 200
   #   save_steps: 1000
   #   use_vllm: True
-  #   run_name_postfix: "smollm_lr5e-5_256_depth4_step_reward_0.4_10k_steps"
+  #   run_name_postfix: "smollm_graph_lr5e-5_512_depth4_step_reward_0.4_10k_steps_dr_grpo_sequence"
   #   project_name: "posttraining-grpo"
+
+  - RUN_TAG: "smollm_lr5e-5_256_depth4_step_reward_0.4_10k_steps"
+    model_name_or_path: "HuggingFaceTB/SmolLM-135M-Instruct"
+    dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train.json"
+    eval_dataset_path: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test.json"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_train_smollm_tokenized_grpo"
+    eval_tokenized_cache: "/scratch/gpfs/CSES/ydong/posttraining/data/graph/graph_simple_min_depth2_per_depth_target6_nodes15_test_smollm_tokenized_grpo"
+    learning_rate: 5e-5
+    max_steps: 10000
+    num_generations: 16
+    per_device_train_batch_size: 8
+    max_prompt_length: 1024
+    max_completion_length: 128
+    steps_column: "steps"
+    step_reward_weight: 0.4
+    beta: 0.0
+    epsilon: 0.2
+    eval_strategy: "steps"
+    eval_steps: 200
+    save_steps: 1000
+    use_vllm: True
+    run_name_postfix: "smollm_lr5e-5_256_depth4_step_reward_0.4_10k_steps"
+    project_name: "posttraining-grpo"
 
   # - RUN_TAG: "grpo_graph_lr5e-5_256_depth4"
   #   model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_lr1e-4_256_depth4_graph_lr1e-4"
