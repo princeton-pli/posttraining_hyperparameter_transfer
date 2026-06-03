@@ -121,13 +121,31 @@ class TrainingArguments(HFTrainingArguments):
         metadata={"help": "Dataset split to use for training."},
     )
 
+    # -- Data mode --
+    data_mode: str = field(
+        default="graph",
+        metadata={
+            "help": (
+                "Pretraining data mode. 'graph' (default): question / (optional) "
+                "steps / answer examples with the question tokens masked from the "
+                "loss, packed varlen (FlashAttention) so documents do not attend "
+                "across each other. 'text': plain-text corpora such as "
+                "HuggingFaceFW/fineweb-edu — full next-token loss on every token, "
+                "documents concatenated and split into contiguous max_seq_length "
+                "blocks (classic causal-LM packing). 'text' is also implied "
+                "whenever text_column is set."
+            )
+        },
+    )
+
     # -- Column config --
     text_column: Optional[str] = field(
         default=None,
         metadata={
             "help": (
-                "Column containing plain text to train on. "
-                "Mutually exclusive with question_column / answer_column."
+                "Column containing plain text to train on (text mode). "
+                "Mutually exclusive with question_column / answer_column. "
+                "Defaults to 'text' when data_mode='text' and unset."
             )
         },
     )
@@ -174,6 +192,19 @@ class TrainingArguments(HFTrainingArguments):
         metadata={"help": "Maximum packed sequence length fed to the model."},
     )
 
+    max_pack_blocks: int = field(
+        default=8,
+        metadata={
+            "help": (
+                "Text mode only: hard cap on the number of max_seq_length blocks "
+                "TextPackingCollator emits per micro-batch. Bounds the LM-head / "
+                "cross-entropy memory when long documents cluster in a batch "
+                "(FineWeb doc lengths are heavy-tailed). Tokens beyond the cap are "
+                "dropped and reappear via shuffling. <=0 disables the cap."
+            )
+        },
+    )
+
     train_tokenized_cache: Optional[str] = field(
         default=None,
         metadata={"help": "Directory to cache tokenized training dataset (Arrow format)."},
@@ -198,6 +229,50 @@ class TrainingArguments(HFTrainingArguments):
     num_proc: int = field(
         default=0,
         metadata={"help": "Number of processes for dataset map operations (0 = use cpu_count up to 8)."},
+    )
+
+    # -- Finetuning (SFT on math data: GSM-8K / NuminaMath) --
+    eval_split: str = field(
+        default="test",
+        metadata={
+            "help": (
+                "Hub dataset split used for evaluation in finetune.py when "
+                "eval_holdout_size<=0 and no eval_dataset_path is given. Ignored "
+                "by pretrain.py."
+            )
+        },
+    )
+
+    use_chat_template: bool = field(
+        default=False,
+        metadata={
+            "help": (
+                "finetune.py: format SFT examples (and generation-eval prompts) "
+                "with the tokenizer's chat template. When False, use the plain "
+                "`Question: {q}\\nAnswer: {a}` template."
+            )
+        },
+    )
+
+    eval_answer_style: str = field(
+        default="auto",
+        metadata={
+            "help": (
+                "finetune.py generation-eval answer-extraction style: 'auto' "
+                "(pick from dataset_name — '\\boxed{}' for NuminaMath/MATH, "
+                "'####'/'###' otherwise), 'gsm8k', or 'boxed'."
+            )
+        },
+    )
+
+    max_new_tokens: int = field(
+        default=256,
+        metadata={"help": "finetune.py: max new tokens generated during generation-based eval."},
+    )
+
+    max_eval_samples: int = field(
+        default=-1,
+        metadata={"help": "finetune.py: cap generation-eval to this many examples (-1 = all)."},
     )
 
 

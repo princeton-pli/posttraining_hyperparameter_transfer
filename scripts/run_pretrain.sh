@@ -4,11 +4,10 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-gpu=10
 #SBATCH --mem-per-gpu=60G
-#SBATCH --gres=gpu:1
-#SBATCH --time=3:00:00
+#SBATCH --gres=gpu:4
+#SBATCH --time=24:00:00
 #SBATCH --account=pli
 #SBATCH --partition=pli-c
-#SBATCH --qos=pli-cp
 #SBATCH --output=outputs/slurm/pretrain-%j.out
 #SBATCH --error=outputs/slurm/pretrain-%j.err
 
@@ -46,7 +45,7 @@ num_hidden_layers=${num_hidden_layers:-""}
 resume_from_checkpoint=${resume_from_checkpoint:-""}
 
 # ModelArguments (custom Llama / CompleteP scaling). Leave blank to use dataclass defaults.
-proper_scaling=${proper_scaling:-""}
+proper_scaling=${proper_scaling:-True}
 depth_alpha=${depth_alpha:-""}
 output_mult=${output_mult:-""}
 base_hidden_size=${base_hidden_size:-""}
@@ -64,6 +63,10 @@ dataset_path=${dataset_path:-""}
 dataset_name=${dataset_name:-""}
 dataset_config=${dataset_config:-""}
 dataset_split=${dataset_split:-"train"}
+
+# Data mode: "graph" (question/answer with question masking, default) or
+# "text" (plain text, e.g. HuggingFaceFW/fineweb-edu; full next-token loss).
+data_mode=${data_mode:-"graph"}
 
 # Column config: set text_column for plain text, or question/answer for Q+A.
 # Set steps_column (a list[str] field) to also train on reasoning steps:
@@ -85,6 +88,7 @@ num_proc=${num_proc:-4}
 # ============================================================================
 
 max_seq_length=${max_seq_length:-2048}
+max_pack_blocks=${max_pack_blocks:-8}
 learning_rate=${learning_rate:-1e-4}
 max_steps=${max_steps:-5000}
 per_device_train_batch_size=${per_device_train_batch_size:-8}
@@ -93,7 +97,7 @@ total_batch_size=${total_batch_size:-256}
 gradient_accumulation_steps="${gradient_accumulation_steps:-$((total_batch_size / num_gpus / per_device_train_batch_size))}"
 warmup_steps=${warmup_steps:-200}
 weight_decay=${weight_decay:-0.1}
-logging_steps=${logging_steps:-50}
+logging_steps=${logging_steps:-200}
 eval_strategy=${eval_strategy:-steps}
 eval_steps=${eval_steps:-500}
 save_strategy=${save_strategy:-steps}
@@ -135,8 +139,17 @@ OPTIONAL_ARGS=""
 [ -n "${dataset_path}" ]           && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_path ${dataset_path}"
 [ -n "${dataset_name}" ]           && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_name ${dataset_name}"
 [ -n "${dataset_config}" ]         && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_config ${dataset_config}"
+[ -n "${data_mode}" ]              && OPTIONAL_ARGS="${OPTIONAL_ARGS} --data_mode ${data_mode}"
 [ -n "${text_column}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --text_column ${text_column}"
-[ -n "${steps_column}" ]           && OPTIONAL_ARGS="${OPTIONAL_ARGS} --steps_column ${steps_column}"
+
+# Question/answer columns only apply to graph (Q+A) mode.
+if [ "${data_mode}" != "text" ] && [ -z "${text_column}" ]; then
+  OPTIONAL_ARGS="${OPTIONAL_ARGS} --question_column ${question_column} --answer_column ${answer_column} --question_answer_sep \"${question_answer_sep}\""
+  [ -n "${steps_column}" ]         && OPTIONAL_ARGS="${OPTIONAL_ARGS} --steps_column ${steps_column}"
+else
+  # Text mode: cap blocks per micro-batch to bound LM-head / cross-entropy memory.
+  OPTIONAL_ARGS="${OPTIONAL_ARGS} --max_pack_blocks ${max_pack_blocks}"
+fi
 [ -n "${eval_dataset_path}" ]      && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_dataset_path ${eval_dataset_path}"
 [ -n "${train_tokenized_cache}" ]  && OPTIONAL_ARGS="${OPTIONAL_ARGS} --train_tokenized_cache ${train_tokenized_cache}"
 [ -n "${eval_tokenized_cache}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_tokenized_cache ${eval_tokenized_cache}"
@@ -164,8 +177,13 @@ echo "==========================================================================
 echo "[INFO] Run name:           $run_name"
 echo "[INFO] Model:              $model_name_or_path"
 echo "[INFO] From pretrained:    $from_pretrained"
-echo "[INFO] Dataset:            ${dataset_path:-${dataset_name}}"
-echo "[INFO] Question column:    $question_column  Answer column: $answer_column"
+echo "[INFO] Dataset:            ${dataset_path:-${dataset_name}}${dataset_config:+ (${dataset_config})}"
+echo "[INFO] Data mode:          $data_mode"
+if [ "${data_mode}" != "text" ] && [ -z "${text_column}" ]; then
+  echo "[INFO] Question column:    $question_column  Answer column: $answer_column"
+else
+  echo "[INFO] Text column:        ${text_column:-text}"
+fi
 echo "[INFO] Max seq length:     $max_seq_length"
 echo "[INFO] Learning rate:      $learning_rate"
 echo "[INFO] Max steps:          $max_steps"
@@ -182,9 +200,6 @@ ${PYTHON} -m torch.distributed.run \
     --model_name_or_path ${model_name_or_path} \
     --from_pretrained ${from_pretrained} \
     --dataset_split ${dataset_split} \
-    --question_column ${question_column} \
-    --answer_column ${answer_column} \
-    --question_answer_sep "${question_answer_sep}" \
     --max_seq_length ${max_seq_length} \
     --eval_holdout_size ${eval_holdout_size} \
     --num_proc ${num_proc} \

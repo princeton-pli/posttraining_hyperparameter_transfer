@@ -1,0 +1,106 @@
+# Math SFT Finetuning Sweep (CompleteP-scaled Llama)
+#
+# Each run finetunes a properly-scaled model on math reasoning data. The model is
+# built/loaded with the same CompleteP machinery as pretrain.py (see src/finetune.py):
+#   - from_pretrained: True   -> finetune a scaled checkpoint from pretrain.py
+#                                (set model_name_or_path + tokenizer_name_or_path to the ckpt dir)
+#   - from_pretrained: False  -> train from scratch with model_name_or_path: "llama"
+#                                and set_hidden_size / set_num_hidden_layers / base_* scaling args
+#
+# dataset_name selects data + (eval_answer_style: auto) the answer-extraction style:
+#   *gsm8k*           -> question/answer, '####' extraction
+#   *numina* / *math* -> problem/solution, '\boxed{}' extraction
+# The run_finetune.sh case-block fills column / split / seq-length defaults per dataset.
+#
+# Usage: ./scripts/submit_finetune.sh
+#        SWEEP_PARAMS_YAML=scripts/config/sweep_params_finetune.yaml ./scripts/submit_finetune.sh
+
+runs:
+  # ===========================================================================
+  # GSM-8K — from scratch, properly scaled (width 256 / depth 4)
+  # ===========================================================================
+  - RUN_TAG: "finetune_llama_gsm8k_256_depth4_lr1e-3"
+    model_name_or_path: "llama"
+    from_pretrained: "False"
+    dataset_name: "openai/gsm8k"
+    dataset_config: "main"
+    max_seq_length: 512
+    max_new_tokens: 256
+    learning_rate: 1e-3
+    max_steps: 3000
+    per_device_train_batch_size: 16
+    warmup_steps: 200
+    weight_decay: 0.01
+    eval_steps: 500
+    save_steps: 1000
+    set_hidden_size: 256
+    set_num_hidden_layers: 4
+    eval_holdout_size: 500
+    run_name_postfix: "256_depth4"
+    project_name: "math-finetune"
+
+  # ===========================================================================
+  # GSM-8K — from scratch, properly scaled (width 512 / depth 4)
+  # ===========================================================================
+  - RUN_TAG: "finetune_llama_gsm8k_512_depth4_lr5e-4"
+    model_name_or_path: "llama"
+    from_pretrained: "False"
+    dataset_name: "openai/gsm8k"
+    dataset_config: "main"
+    max_seq_length: 512
+    max_new_tokens: 256
+    learning_rate: 5e-4
+    max_steps: 3000
+    per_device_train_batch_size: 16
+    warmup_steps: 200
+    weight_decay: 0.01
+    eval_steps: 500
+    save_steps: 1000
+    set_hidden_size: 512
+    set_num_hidden_layers: 4
+    eval_holdout_size: 500
+    run_name_postfix: "512_depth4"
+    project_name: "math-finetune"
+
+  # ===========================================================================
+  # NuminaMath — \boxed{} answers (problem/solution columns auto-set)
+  # ===========================================================================
+  - RUN_TAG: "finetune_llama_numina_512_depth4_lr5e-4"
+    model_name_or_path: "llama"
+    from_pretrained: "False"
+    dataset_name: "AI-MO/NuminaMath-CoT"
+    max_seq_length: 1024
+    max_new_tokens: 512
+    learning_rate: 5e-4
+    max_steps: 5000
+    per_device_train_batch_size: 8
+    warmup_steps: 200
+    weight_decay: 0.01
+    eval_steps: 500
+    save_steps: 1000
+    set_hidden_size: 512
+    set_num_hidden_layers: 4
+    eval_holdout_size: 500
+    run_name_postfix: "512_depth4"
+    project_name: "math-finetune"
+
+  # ===========================================================================
+  # Finetune a pretrained scaled checkpoint (uncomment + point at a ckpt dir)
+  # ===========================================================================
+  # - RUN_TAG: "finetune_ckpt_gsm8k_lr2e-5"
+  #   model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_graph_lr1e-3_512_depth4/checkpoint-5000"
+  #   tokenizer_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/pretrain_llama_graph_lr1e-3_512_depth4/checkpoint-5000"
+  #   from_pretrained: "True"
+  #   dataset_name: "openai/gsm8k"
+  #   dataset_config: "main"
+  #   max_seq_length: 512
+  #   learning_rate: 2e-5
+  #   max_steps: 3000
+  #   per_device_train_batch_size: 16
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   eval_steps: 500
+  #   save_steps: 1000
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "ft_ckpt"
+  #   project_name: "math-finetune"

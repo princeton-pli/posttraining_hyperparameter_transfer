@@ -88,6 +88,91 @@ class GroupingCollator:
         }
 
 
+class TextPackingCollator:
+    """Varlen-packed collator for plain-text causal-LM pretraining.
+
+    Packs documents into a single flat sequence and emits cu_seq_lens /
+    position_ids / max_length so FlashAttention's varlen kernel treats each
+    document as an independent segment: no attention across document
+    boundaries, and position_ids reset to 0 at each document. Mirrors
+    GroupingCollator's output, but with text-appropriate packing instead of
+    question masking.
+
+    - Documents longer than ``max_seq_len`` are split into ``max_seq_len``
+      segments (the model's attention window), so no single segment exceeds
+      ``max_seq_len`` — this keeps the per-segment O(L^2) attention bounded and,
+      unlike GroupingCollator's whole-document skip, never drops a long document
+      outright.
+    - ``max_blocks`` caps the total tokens per micro-batch at
+      ``max_blocks * max_seq_len``, bounding the LM-head / cross-entropy memory
+      (FineWeb doc lengths are heavy-tailed). Overflow is dropped and reappears
+      via shuffling across batches.
+    - The first token of every segment is labelled -100: combined with the
+      model's global next-token shift, this drops the cross-segment prediction
+      (last token of one doc predicting the first of the next). Loss is computed
+      on every other token.
+    """
+
+    def __init__(self, max_seq_len: int, max_blocks: int | None = None):
+        self.max_seq_len = max_seq_len
+        self.max_blocks = max_blocks if (max_blocks is None or max_blocks > 0) else None
+
+    def __call__(self, examples: list) -> dict:
+        msl = self.max_seq_len
+        max_total = self.max_blocks * msl if self.max_blocks is not None else None
+
+        flat_input_ids: list = []
+        flat_labels: list = []
+        flat_pos: list = []
+        cu_seq_lens = [0]
+        max_len = 0
+
+        full = False
+        for ex in examples:
+            if full:
+                break
+            ids = ex["input_ids"] if isinstance(ex["input_ids"], list) else ex["input_ids"].tolist()
+            if not ids:
+                continue
+            # Split long docs into <= max_seq_len varlen segments.
+            for start in range(0, len(ids), msl):
+                seg = ids[start : start + msl]
+                if not seg:
+                    continue
+                if max_total is not None and len(flat_input_ids) + len(seg) > max_total:
+                    full = True
+                    break
+
+                flat_input_ids.extend(seg)
+                # No prediction across the segment boundary: mask the first token.
+                flat_labels.append(-100)
+                flat_labels.extend(seg[1:])
+                flat_pos.extend(range(len(seg)))
+                cu_seq_lens.append(len(flat_input_ids))
+                max_len = max(max_len, len(seg))
+
+        if not flat_input_ids:
+            return {
+                "input_ids": torch.zeros(1, 1, dtype=torch.long),
+                "labels": torch.full((1, 1), -100, dtype=torch.long),
+            }
+
+        return {
+            "input_ids": torch.tensor([flat_input_ids], dtype=torch.long),
+            "labels": torch.tensor([flat_labels], dtype=torch.long),
+            "position_ids": torch.tensor([flat_pos], dtype=torch.long),
+            "cu_seq_lens_q": torch.tensor(cu_seq_lens, dtype=torch.int32),
+            "cu_seq_lens_k": torch.tensor(cu_seq_lens, dtype=torch.int32),
+            "max_length_q": max_len,
+            "max_length_k": max_len,
+        }
+
+
+def is_text_mode(data_args) -> bool:
+    """Plain-text (FineWeb-style) pretraining vs. graph question/answer."""
+    return str(getattr(data_args, "data_mode", "graph")) == "text" or bool(data_args.text_column)
+
+
 # =============================================================================
 # CompleteP optimizer grouping
 # =============================================================================
@@ -317,77 +402,78 @@ def convert_lm_head_to_completep(model):
 # Dataset preparation
 # =============================================================================
 
-def _tokenize_raw(raw_dataset, tokenizer, data_args: TrainingArguments, num_proc: int):
-    """Tokenize raw examples into per-document token IDs with EOS appended.
+def _tokenize_text(raw_dataset, tokenizer, data_args: TrainingArguments, num_proc: int):
+    """Tokenize plain-text documents (text mode, e.g. FineWeb-Edu).
 
-    When using question+answer columns, also stores prefix_len (number of
-    question+separator tokens) so the collator can mask them from the loss.
+    One row per document, EOS appended. No prefix masking — TextPackingCollator
+    concatenates rows and re-splits into fixed blocks, so chunking long docs here
+    is unnecessary.
     """
+    text_column = data_args.text_column or "text"
+    eos_id = tokenizer.eos_token_id
 
-    if data_args.text_column:
-        # Plain text mode (e.g. HuggingFaceFW/fineweb-edu): no question masking.
-        # Documents longer than max_seq_length are split into max_seq_length-sized
-        # chunks rather than silently dropped by the packing collator.
-        max_seq_len = int(data_args.max_seq_length)
-        eos_id = tokenizer.eos_token_id
-
-        def tokenize_fn(examples):
-            tokenized = tokenizer(
-                examples[data_args.text_column],
-                add_special_tokens=False,
-                truncation=False,
-            )
-            out_ids: list = []
-            out_prefix: list = []
-            for ids in tokenized["input_ids"]:
-                ids = ids + [eos_id]
-                if not ids:
-                    continue
-                if len(ids) <= max_seq_len:
-                    out_ids.append(ids)
-                    out_prefix.append(0)
-                else:
-                    for start in range(0, len(ids), max_seq_len):
-                        chunk = ids[start : start + max_seq_len]
-                        if chunk:
-                            out_ids.append(chunk)
-                            out_prefix.append(0)
-            return {"input_ids": out_ids, "prefix_len": out_prefix}
-    else:
-        # Question + (optional steps) + answer mode: mask question tokens from the loss.
-        # When steps_column is set, the completion is `<step1><sep>...<sep><answer>`,
-        # so NTP loss covers both reasoning steps and the final answer.
-        sep = data_args.question_answer_sep
-        steps_col = data_args.steps_column
-
-        def tokenize_fn(examples):
-            questions = examples[data_args.question_column]
-            answers = examples[data_args.answer_column]
-            if steps_col:
-                steps_list = examples[steps_col]
-                completions = [
-                    sep.join(list(steps) + [a]) for steps, a in zip(steps_list, answers)
-                ]
-            else:
-                completions = list(answers)
-
-            prefixes = [f"{q}{sep}" for q in questions]
-            fulls = [f"{p}{c}" for p, c in zip(prefixes, completions)]
-
-            prefix_tok = tokenizer(prefixes, add_special_tokens=False, truncation=False)
-            full_tok = tokenizer(fulls, add_special_tokens=False, truncation=False)
-
-            input_ids = [ids + [tokenizer.eos_token_id] for ids in full_tok["input_ids"]]
-            prefix_lens = [len(p) for p in prefix_tok["input_ids"]]
-            return {"input_ids": input_ids, "prefix_len": prefix_lens}
+    def tokenize_fn(examples):
+        tokenized = tokenizer(
+            examples[text_column],
+            add_special_tokens=False,
+            truncation=False,
+        )
+        return {"input_ids": [ids + [eos_id] for ids in tokenized["input_ids"]]}
 
     return raw_dataset.map(
         tokenize_fn,
         batched=True,
         remove_columns=raw_dataset.column_names,
-        desc="Tokenizing",
+        desc="Tokenizing (text)",
         num_proc=num_proc or None,
     )
+
+
+def _tokenize_qa(raw_dataset, tokenizer, data_args: TrainingArguments, num_proc: int):
+    """Tokenize question + (optional steps) + answer examples (graph mode).
+
+    Stores prefix_len (question+separator token count) so GroupingCollator masks
+    the question from the loss. When steps_column is set, the completion is
+    `<step1><sep>...<sep><answer>`, so NTP loss covers both steps and the answer.
+    """
+    sep = data_args.question_answer_sep
+    steps_col = data_args.steps_column
+
+    def tokenize_fn(examples):
+        questions = examples[data_args.question_column]
+        answers = examples[data_args.answer_column]
+        if steps_col:
+            steps_list = examples[steps_col]
+            completions = [
+                sep.join(list(steps) + [a]) for steps, a in zip(steps_list, answers)
+            ]
+        else:
+            completions = list(answers)
+
+        prefixes = [f"{q}{sep}" for q in questions]
+        fulls = [f"{p}{c}" for p, c in zip(prefixes, completions)]
+
+        prefix_tok = tokenizer(prefixes, add_special_tokens=False, truncation=False)
+        full_tok = tokenizer(fulls, add_special_tokens=False, truncation=False)
+
+        input_ids = [ids + [tokenizer.eos_token_id] for ids in full_tok["input_ids"]]
+        prefix_lens = [len(p) for p in prefix_tok["input_ids"]]
+        return {"input_ids": input_ids, "prefix_len": prefix_lens}
+
+    return raw_dataset.map(
+        tokenize_fn,
+        batched=True,
+        remove_columns=raw_dataset.column_names,
+        desc="Tokenizing (qa)",
+        num_proc=num_proc or None,
+    )
+
+
+def _tokenize_raw(raw_dataset, tokenizer, data_args: TrainingArguments, num_proc: int):
+    """Dispatch tokenization to the text or question/answer code path."""
+    if is_text_mode(data_args):
+        return _tokenize_text(raw_dataset, tokenizer, data_args, num_proc)
+    return _tokenize_qa(raw_dataset, tokenizer, data_args, num_proc)
 
 
 def _load_raw(data_args: TrainingArguments):
@@ -571,9 +657,20 @@ def main():
     logger.info("Model params: %.1fM", n_params / 1e6)
 
     # -------------------------------------------------------------------------
-    # Collator
+    # Collator (text mode packs/blocks plain text; graph mode masks the question)
     # -------------------------------------------------------------------------
-    collator = GroupingCollator(max_seq_len=training_args.max_seq_length)
+    if is_text_mode(training_args):
+        logger.info(
+            "Data mode: text — using TextPackingCollator (varlen, per-document "
+            "segments, max_pack_blocks=%s)", training_args.max_pack_blocks,
+        )
+        collator = TextPackingCollator(
+            max_seq_len=training_args.max_seq_length,
+            max_blocks=training_args.max_pack_blocks,
+        )
+    else:
+        logger.info("Data mode: graph — using GroupingCollator (question masked from loss)")
+        collator = GroupingCollator(max_seq_len=training_args.max_seq_length)
 
     # -------------------------------------------------------------------------
     # Eval strategy
@@ -651,7 +748,8 @@ def main():
                 f"output_mult={getattr(cfg, 'output_mult', '-')}"
             )
         summary_lines.extend([
-            f"  dataset           : {dataset_src}  eval={eval_src}",
+            f"  dataset           : {dataset_src}  eval={eval_src}  "
+            f"data_mode={'text' if is_text_mode(training_args) else 'graph'}",
             f"  train/eval sizes  : train={len(train_dataset)} "
             f"eval={len(eval_dataset) if eval_dataset is not None else 0}",
             f"  seq / batch       : max_seq_length={training_args.max_seq_length} "

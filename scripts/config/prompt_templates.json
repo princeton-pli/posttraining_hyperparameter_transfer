@@ -1,0 +1,9 @@
+{
+  "_comment": "Prompt templates for GRPO (train_grpo.py --prompt_template_path/--prompt_template_key). The literal substring {problem} is replaced with the dataset's prompt_column value. Pick a template whose elicited answer format matches the run's reward_mode: 'boxed' reward needs a \\boxed{} answer, 'gsm8k' reward needs a '#### <number>' answer.",
+
+  "qwen_math_boxed": "Question: {problem}\nAnswer:",
+
+  "gsm8k_qa": "Question: {problem}\nAnswer:",
+
+  "gsm8k_hash": "{problem}\nReason step by step, then give the final answer on a new line as '#### <number>'."
+}

@@ -52,6 +52,29 @@ tokenizer_name_or_path=${tokenizer_name_or_path:-"${model_name_or_path}"}
 
 dataset_path=${dataset_path:-""}
 dataset_name=${dataset_name:-"AI-MO/NuminaMath-CoT"}
+
+# Auto-apply dataset-specific column / config defaults for hub math datasets
+# (case-insensitive). Only fills values the caller hasn't already set; explicit
+# overrides win. Skipped when dataset_path is set (e.g. local graph data), since
+# the case keys on the hub dataset_name only.
+#   *numina* / *math* -> problem/solution, config "default", '\boxed{}' reward
+#   *gsm8k*           -> question/answer,  config "main",    '####'     reward
+if [ -z "${dataset_path}" ]; then
+  dataset_name_lc=$(echo "${dataset_name}" | tr '[:upper:]' '[:lower:]')
+  case "${dataset_name_lc}" in
+    *numina*|*math*)
+        : "${prompt_column:=problem}"
+        : "${solution_column:=solution}"
+        : "${dataset_config:=default}"
+        ;;
+    *gsm8k*)
+        : "${prompt_column:=question}"
+        : "${solution_column:=answer}"
+        : "${dataset_config:=main}"
+        ;;
+  esac
+fi
+
 dataset_config=${dataset_config:-""}
 dataset_split=${dataset_split:-"train"}
 prompt_column=${prompt_column:-"question"}
