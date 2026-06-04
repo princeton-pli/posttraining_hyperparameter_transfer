@@ -27,6 +27,7 @@ runs:
     max_completion_length: 2048
     eval_holdout_size: 500
     run_name_postfix: "numina_512_depth8_lr1e-4"
+    project_name: "posttraining-grpo-math"
 
   - RUN_TAG: "grpo_numina_512_depth8_lr5e-4"
     model_name_or_path: "outputs/finetune_checkpoint-99000_NuminaMath-CoT_lr5e-4_512_depth8"
@@ -44,6 +45,7 @@ runs:
     max_completion_length: 2048
     eval_holdout_size: 500
     run_name_postfix: "numina_512_depth8_lr5e-4"
+    project_name: "posttraining-grpo-math"
 
   ### 1024
   - RUN_TAG: "grpo_numina_1024_depth8_lr1e-4"
@@ -62,6 +64,7 @@ runs:
     max_completion_length: 2048
     eval_holdout_size: 500
     run_name_postfix: "numina_1024_depth8_lr1e-4"
+    project_name: "posttraining-grpo-math"
 
   - RUN_TAG: "grpo_numina_1024_depth8_lr5e-4"
     model_name_or_path: "outputs/finetune_checkpoint-78000_NuminaMath-CoT_lr5e-4_1024_depth8"
@@ -79,7 +82,8 @@ runs:
     max_completion_length: 2048
     eval_holdout_size: 500
     run_name_postfix: "numina_1024_depth8_lr5e-4"
-
+    project_name: "posttraining-grpo-math"
+    
   # ---------------------------------------------------------------------------
   # Baseline: NuminaMath-CoT, Qwen2.5-Math-1.5B-Instruct, small lr sweep
   # ---------------------------------------------------------------------------
