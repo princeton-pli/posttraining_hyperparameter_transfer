@@ -259,3 +259,299 @@ class GenerationEvalCallback(TrainerCallback):
                 "eval/generation_correct": correct,
                 "eval/generation_total": total,
             })
+
+
+# =============================================================================
+# Standalone checkpoint evaluation (greedy accuracy + pass@k)
+# =============================================================================
+
+def load_checkpoint(checkpoint_path, device="cuda", dtype=None,
+                    attn_implementation="flash_attention_2"):
+    """Load (model, tokenizer) from a checkpoint dir for generation.
+
+    Handles properly-scaled checkpoints (ScaledLlamaForCausalLM, detected via
+    config.architectures / config.proper_scaling) as well as vanilla HF models.
+    Heavy imports are local so the extraction helpers in this module stay
+    importable without torch/modeling deps.
+    """
+    import torch as _torch
+    from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+
+    if dtype is None:
+        dtype = _torch.bfloat16
+
+    tokenizer = AutoTokenizer.from_pretrained(checkpoint_path, use_fast=True)
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+
+    config = AutoConfig.from_pretrained(checkpoint_path)
+    config._attn_implementation = attn_implementation
+
+    archs = getattr(config, "architectures", None) or []
+    is_scaled = any("ScaledLlamaForCausalLM" in a for a in archs) or bool(
+        getattr(config, "proper_scaling", False))
+
+    if is_scaled:
+        logger.info("Detected ScaledLlamaForCausalLM checkpoint — loading with custom class.")
+        from modeling_llama_nov20 import ScaledLlamaForCausalLM
+        model = ScaledLlamaForCausalLM.from_pretrained(
+            checkpoint_path, config=config, torch_dtype=dtype,
+            attn_implementation=attn_implementation)
+    else:
+        model = AutoModelForCausalLM.from_pretrained(
+            checkpoint_path, torch_dtype=dtype, attn_implementation=attn_implementation)
+
+    model.config._attn_implementation = attn_implementation
+    model.to(device)
+    model.eval()
+    return model, tokenizer
+
+
+def _estimate_pass_at_k(n: int, c: int, k: int) -> float:
+    """Unbiased pass@k estimator (Chen et al. 2021): 1 - C(n-c,k)/C(n,k)."""
+    import math
+    if n - c < k:
+        return 1.0
+    return 1.0 - math.prod((n - c - i) / (n - i) for i in range(k))
+
+
+def _left_pad_ids(token_ids_list, pad_id, device):
+    """Left-pad a list of token-id lists into (input_ids, attention_mask) tensors."""
+    import torch as _torch
+    max_len = max(len(ids) for ids in token_ids_list)
+    padded, masks = [], []
+    for ids in token_ids_list:
+        pad_len = max_len - len(ids)
+        padded.append([pad_id] * pad_len + ids)
+        masks.append([0] * pad_len + [1] * len(ids))
+    return (
+        _torch.tensor(padded, dtype=_torch.long, device=device),
+        _torch.tensor(masks, dtype=_torch.long, device=device),
+    )
+
+
+def _decode_generated(output_ids, prompt_len, eos_id, pad_id):
+    """Slice the generated tail of one sequence, truncating at the first EOS."""
+    tokens = output_ids[prompt_len:].tolist()
+    if eos_id is not None and eos_id in tokens:
+        tokens = tokens[: tokens.index(eos_id)]
+    return [t for t in tokens if t != pad_id and t != 0]
+
+
+def evaluate_math(
+    checkpoint_path: str,
+    *,
+    dataset_name: str = "openai/gsm8k",
+    dataset_config: Optional[str] = "main",
+    eval_split: str = "test",
+    prompt_column: str = "question",
+    answer_column: str = "answer",
+    eval_answer_style: str = "auto",
+    use_chat_template: bool = False,
+    greedy: bool = True,
+    k_values=(1,),
+    n_samples: int = 1,
+    temperature: float = 0.8,
+    top_p: float = 0.95,
+    max_new_tokens: int = 512,
+    batch_size: int = 8,
+    max_eval_samples: int = -1,
+    eval_holdout_size: int = 0,
+    split_seed: int = 42,
+    eval_seed: Optional[int] = None,
+    device: str = "cuda",
+    attn_implementation: str = "flash_attention_2",
+):
+    """Evaluate a checkpoint on GSM-8K- or NuminaMath-style math data.
+
+    Two modes:
+      - greedy=True (default): single greedy completion per problem, reports
+        exact-match accuracy (== pass@1 greedy).
+      - greedy=False: sample ``n_samples`` completions at ``temperature`` and
+        report pass@k for each k in ``k_values``.
+
+    Answer extraction is chosen by ``eval_answer_style`` (auto picks '\\boxed{}'
+    for NuminaMath/MATH, '####' otherwise). The prompt prefix matches the SFT /
+    training format (Question:/Answer: or the tokenizer's chat template).
+    """
+    import torch as _torch
+    from datasets import load_dataset
+    from transformers import set_seed
+
+    extract_fn, normalize_fn, style = select_extractor(eval_answer_style, dataset_name)
+    logger.info("[eval] dataset=%s style=%s greedy=%s", dataset_name, style, greedy)
+
+    model, tokenizer = load_checkpoint(
+        checkpoint_path, device=device, attn_implementation=attn_implementation)
+
+    if eval_seed is not None:
+        set_seed(eval_seed)
+        logger.info("[eval] Seeded generation RNG with eval_seed=%d", eval_seed)
+
+    load_kwargs = {}
+    if dataset_config:
+        load_kwargs["name"] = dataset_config
+    dataset = load_dataset(dataset_name, split=eval_split, **load_kwargs)
+    if eval_holdout_size and eval_holdout_size > 0:
+        dataset = dataset.train_test_split(test_size=eval_holdout_size, seed=split_seed)["test"]
+        logger.info("[eval] Held out %d examples (seed=%d) from %s",
+                    eval_holdout_size, split_seed, eval_split)
+    if max_eval_samples > 0 and len(dataset) > max_eval_samples:
+        dataset = dataset.select(range(max_eval_samples))
+
+    pad_id = tokenizer.pad_token_id
+    if pad_id is None or pad_id == tokenizer.eos_token_id:
+        pad_id = tokenizer.unk_token_id if tokenizer.unk_token_id is not None else 0
+    eos_id = tokenizer.eos_token_id
+
+    all_prompt_ids, all_gold, all_questions = [], [], []
+    for ex in dataset:
+        question = ex[prompt_column]
+        all_questions.append(question)
+        all_gold.append(extract_fn(ex[answer_column]))
+        all_prompt_ids.append(encode_prompt(tokenizer, question, use_chat_template))
+
+    # ---- Greedy single-shot accuracy ----
+    if greedy:
+        correct, total, examples = 0, 0, []
+        for start in range(0, len(all_prompt_ids), batch_size):
+            batch_ids = all_prompt_ids[start : start + batch_size]
+            input_ids, attention_mask = _left_pad_ids(batch_ids, pad_id, device)
+            with _torch.no_grad():
+                output_ids = model.generate(
+                    input_ids, attention_mask=attention_mask,
+                    max_new_tokens=max_new_tokens, do_sample=False, pad_token_id=pad_id)
+            prompt_len = input_ids.shape[1]
+            for i in range(len(batch_ids)):
+                gen = _decode_generated(output_ids[i], prompt_len, eos_id, pad_id)
+                pred = extract_fn(tokenizer.decode(gen, skip_special_tokens=True))
+                gold = all_gold[start + i]
+                ok = gold is not None and pred is not None and normalize_fn(pred) == normalize_fn(gold)
+                correct += int(ok)
+                total += 1
+                if len(examples) < 5:
+                    examples.append({"gold": gold, "pred": pred, "correct": ok})
+        accuracy = correct / total if total else 0.0
+        logger.info("[eval] accuracy=%.4f (%d/%d)", accuracy, correct, total)
+        for i, ex in enumerate(examples):
+            logger.info("  ex %d: gold=%s pred=%s correct=%s", i, ex["gold"], ex["pred"], ex["correct"])
+        return {
+            "accuracy": accuracy, "correct": correct, "num_problems": total,
+            "dataset_name": dataset_name, "eval_split": eval_split,
+            "answer_style": style, "greedy": True,
+        }
+
+    # ---- Sampled pass@k ----
+    per_problem_correct = []
+    for prob_idx, prompt_ids in enumerate(all_prompt_ids):
+        gold = all_gold[prob_idx]
+        n_correct, remaining = 0, n_samples
+        while remaining > 0:
+            cur = min(batch_size, remaining)
+            input_ids, attention_mask = _left_pad_ids([prompt_ids] * cur, pad_id, device)
+            with _torch.no_grad():
+                output_ids = model.generate(
+                    input_ids, attention_mask=attention_mask,
+                    max_new_tokens=max_new_tokens, do_sample=True,
+                    temperature=temperature, top_p=top_p, pad_token_id=pad_id)
+            prompt_len = input_ids.shape[1]
+            for i in range(cur):
+                gen = _decode_generated(output_ids[i], prompt_len, eos_id, pad_id)
+                pred = extract_fn(tokenizer.decode(gen, skip_special_tokens=True))
+                if gold is not None and pred is not None and normalize_fn(pred) == normalize_fn(gold):
+                    n_correct += 1
+            remaining -= cur
+        per_problem_correct.append(n_correct)
+        if prob_idx < 3 or (prob_idx + 1) % 100 == 0:
+            logger.info("  problem %d/%d: %d/%d correct",
+                        prob_idx + 1, len(all_prompt_ids), n_correct, n_samples)
+
+    results = {"n_samples": n_samples, "temperature": temperature, "eval_seed": eval_seed,
+               "num_problems": len(per_problem_correct), "dataset_name": dataset_name,
+               "eval_split": eval_split, "answer_style": style, "greedy": False}
+    import numpy as _np
+    for k in k_values:
+        if k > n_samples:
+            logger.warning("k=%d > n_samples=%d, skipping", k, n_samples)
+            continue
+        results[f"pass@{k}"] = float(_np.mean(
+            [_estimate_pass_at_k(n_samples, c, k) for c in per_problem_correct]))
+        logger.info("  pass@%d = %.4f", k, results[f"pass@{k}"])
+    return results
+
+
+def main():
+    import argparse
+    import json
+    import os
+
+    logging.basicConfig(level=logging.INFO)
+    p = argparse.ArgumentParser(description="Math (GSM-8K / NuminaMath) checkpoint evaluation")
+    p.add_argument("--checkpoint_path", required=True)
+    p.add_argument("--dataset_name", default="openai/gsm8k")
+    p.add_argument("--dataset_config", default="main",
+                   help="Use 'default' for NuminaMath; 'main' for openai/gsm8k.")
+    p.add_argument("--eval_split", default="test")
+    p.add_argument("--prompt_column", default="question")
+    p.add_argument("--answer_column", default="answer")
+    p.add_argument("--eval_answer_style", default="auto", choices=["auto", "gsm8k", "boxed"])
+    p.add_argument("--use_chat_template", action="store_true")
+    p.add_argument("--greedy", action="store_true",
+                   help="Greedy single-shot exact-match accuracy (default if --n_samples<=1).")
+    p.add_argument("--k", type=int, nargs="+", default=[1])
+    p.add_argument("--n_samples", type=int, default=1)
+    p.add_argument("--temperature", type=float, default=0.8)
+    p.add_argument("--top_p", type=float, default=0.95)
+    p.add_argument("--max_new_tokens", type=int, default=512)
+    p.add_argument("--batch_size", type=int, default=8)
+    p.add_argument("--max_eval_samples", type=int, default=-1)
+    p.add_argument("--eval_holdout_size", type=int, default=0)
+    p.add_argument("--split_seed", type=int, default=42)
+    p.add_argument("--eval_seed", type=int, default=None)
+    p.add_argument("--device", default="cuda")
+    p.add_argument("--attn_implementation", default="flash_attention_2")
+    args = p.parse_args()
+
+    # Greedy when explicitly requested or when only a single sample is asked for.
+    greedy = args.greedy or args.n_samples <= 1
+
+    results = evaluate_math(
+        checkpoint_path=args.checkpoint_path,
+        dataset_name=args.dataset_name,
+        dataset_config=args.dataset_config or None,
+        eval_split=args.eval_split,
+        prompt_column=args.prompt_column,
+        answer_column=args.answer_column,
+        eval_answer_style=args.eval_answer_style,
+        use_chat_template=args.use_chat_template,
+        greedy=greedy,
+        k_values=tuple(args.k),
+        n_samples=args.n_samples,
+        temperature=args.temperature,
+        top_p=args.top_p,
+        max_new_tokens=args.max_new_tokens,
+        batch_size=args.batch_size,
+        max_eval_samples=args.max_eval_samples,
+        eval_holdout_size=args.eval_holdout_size,
+        split_seed=args.split_seed,
+        eval_seed=args.eval_seed,
+        device=args.device,
+        attn_implementation=args.attn_implementation,
+    )
+
+    results["checkpoint_path"] = args.checkpoint_path
+    print(json.dumps(results, indent=2))
+    if os.path.isdir(args.checkpoint_path):
+        ds_slug = args.dataset_name.replace("/", "_")
+        tag = "greedy" if greedy else f"n{args.n_samples}_t{args.temperature}"
+        out_file = os.path.join(args.checkpoint_path, f"eval_math_{ds_slug}_{tag}.json")
+        try:
+            with open(out_file, "w") as f:
+                json.dump(results, f, indent=2)
+            logger.info("[eval] Wrote summary to %s", out_file)
+        except OSError as e:
+            logger.warning("[eval] Could not write summary file: %s", e)
+
+
+if __name__ == "__main__":
+    main()

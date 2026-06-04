@@ -19,58 +19,60 @@ runs:
   # ===========================================================================
   # GSM-8K — from scratch, properly scaled (width 256 / depth 4)
   # ===========================================================================
-  - RUN_TAG: "finetune_llama_gsm8k_256_depth4_lr1e-3"
-    model_name_or_path: "llama"
-    from_pretrained: "False"
-    dataset_name: "openai/gsm8k"
-    dataset_config: "main"
-    max_seq_length: 512
-    max_new_tokens: 256
-    learning_rate: 1e-3
-    max_steps: 3000
-    per_device_train_batch_size: 16
-    warmup_steps: 200
-    weight_decay: 0.01
-    eval_steps: 500
-    save_steps: 1000
-    set_hidden_size: 256
-    set_num_hidden_layers: 4
-    eval_holdout_size: 500
-    run_name_postfix: "256_depth4"
-    project_name: "math-finetune"
+  # - RUN_TAG: "finetune_llama_gsm8k_256_depth4_lr1e-3"
+  #   model_name_or_path: "llama"
+  #   from_pretrained: "False"
+  #   dataset_name: "openai/gsm8k"
+  #   dataset_config: "main"
+  #   max_seq_length: 512
+  #   max_new_tokens: 256
+  #   learning_rate: 1e-3
+  #   max_steps: 3000
+  #   per_device_train_batch_size: 16
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   eval_steps: 500
+  #   save_steps: 1000
+  #   set_hidden_size: 256
+  #   set_num_hidden_layers: 4
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "256_depth4"
+  #   project_name: "math-finetune"
 
-  # ===========================================================================
-  # GSM-8K — from scratch, properly scaled (width 512 / depth 4)
-  # ===========================================================================
-  - RUN_TAG: "finetune_llama_gsm8k_512_depth4_lr5e-4"
-    model_name_or_path: "llama"
-    from_pretrained: "False"
-    dataset_name: "openai/gsm8k"
-    dataset_config: "main"
-    max_seq_length: 512
-    max_new_tokens: 256
-    learning_rate: 5e-4
-    max_steps: 3000
-    per_device_train_batch_size: 16
-    warmup_steps: 200
-    weight_decay: 0.01
-    eval_steps: 500
-    save_steps: 1000
-    set_hidden_size: 512
-    set_num_hidden_layers: 4
-    eval_holdout_size: 500
-    run_name_postfix: "512_depth4"
-    project_name: "math-finetune"
+  # # ===========================================================================
+  # # GSM-8K — from scratch, properly scaled (width 512 / depth 4)
+  # # ===========================================================================
+  # - RUN_TAG: "finetune_llama_gsm8k_512_depth4_lr5e-4"
+  #   model_name_or_path: "llama"
+  #   from_pretrained: "False"
+  #   dataset_name: "openai/gsm8k"
+  #   dataset_config: "main"
+  #   max_seq_length: 512
+  #   max_new_tokens: 256
+  #   learning_rate: 5e-4
+  #   max_steps: 3000
+  #   per_device_train_batch_size: 16
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   eval_steps: 500
+  #   save_steps: 1000
+  #   set_hidden_size: 512
+  #   set_num_hidden_layers: 4
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "512_depth4"
+  #   project_name: "math-finetune"
 
   # ===========================================================================
   # NuminaMath — \boxed{} answers (problem/solution columns auto-set)
   # ===========================================================================
-  - RUN_TAG: "finetune_llama_numina_512_depth4_lr5e-4"
+  - RUN_TAG: "finetune_llama_numina_512_depth8_lr5e-4"
     model_name_or_path: "llama"
-    from_pretrained: "False"
+    from_pretrained: "True"
     dataset_name: "AI-MO/NuminaMath-CoT"
-    max_seq_length: 1024
-    max_new_tokens: 512
+    model_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_200k_fineweb_lr5e-4/checkpoint-99000"
+    train_tokenized_cache: "/home/ydong/data/numina-cot-llama1b"
+    max_seq_length: 1536
+    max_new_tokens: 1024
     learning_rate: 5e-4
     max_steps: 5000
     per_device_train_batch_size: 8
@@ -78,11 +80,30 @@ runs:
     weight_decay: 0.01
     eval_steps: 500
     save_steps: 1000
-    set_hidden_size: 512
-    set_num_hidden_layers: 4
     eval_holdout_size: 500
-    run_name_postfix: "512_depth4"
-    project_name: "math-finetune"
+    run_name_postfix: "512_depth8"
+    project_name: "posttraining-finetune"
+
+  - RUN_TAG: "finetune_llama_numina_1024_depth8_lr5e-4"
+    model_name_or_path: "llama"
+    from_pretrained: "True"
+    dataset_name: "AI-MO/NuminaMath-CoT"
+    model_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_200k_fineweb_lr5e-4/checkpoint-78000"
+    train_tokenized_cache: "/home/ydong/data/numina-cot-llama1b"
+    max_seq_length: 1536
+    max_new_tokens: 1024
+    learning_rate: 5e-4
+    max_steps: 5000
+    per_device_train_batch_size: 8
+    warmup_steps: 200
+    weight_decay: 0.01
+    eval_steps: 500
+    save_steps: 1000
+    eval_holdout_size: 500
+    run_name_postfix: "1024_depth8"
+    project_name: "posttraining-finetune"
+
+    
 
   # ===========================================================================
   # Finetune a pretrained scaled checkpoint (uncomment + point at a ckpt dir)
