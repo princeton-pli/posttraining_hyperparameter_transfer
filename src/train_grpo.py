@@ -22,6 +22,14 @@ from pretrain import build_completep_adamw_param_groups
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# Optional robust math equivalence (handles 1/2==0.5, 1,000==1000, $5==5,
+# LaTeX forms, etc.). Falls back to normalized string comparison when absent.
+try:
+    from math_verify import parse as _mv_parse, verify as _mv_verify
+except Exception as _mv_exc:  # pragma: no cover - import-time best effort
+    _mv_parse = _mv_verify = None
+    logger.info("math_verify unavailable (%s); using string-equality reward matching.", _mv_exc)
+
 # Default prompt template: matches the qwen_math_prompt used in SFT preprocessing.
 # QWEN_MATH_PROMPT = "{problem}\nPlease reason step by step, and put your final answer within \\boxed{}."
 DEFAULT_PROMPT = ""
@@ -322,17 +330,48 @@ def _normalize_number(s: str | None) -> str | None:
         return s
 
 
+def _math_verify_equal(gold_ans: str, pred_ans: str) -> bool:
+    """Robust math equivalence via math_verify (e.g. 1/2==0.5, $5==5, LaTeX).
+
+    Returns False (never raises) when math_verify is unavailable, can't parse a
+    side, or times out — callers gate this behind a normalized string-equality
+    fast path so a False here only means "no extra math match", not a regression.
+    """
+    if _mv_parse is None or _mv_verify is None:
+        return False
+    try:
+        gold_parsed = _mv_parse(gold_ans)
+        pred_parsed = _mv_parse(pred_ans)
+        if not gold_parsed or not pred_parsed:
+            return False
+        return bool(_mv_verify(gold_parsed, pred_parsed))
+    except Exception:
+        return False
+
+
+def _answers_match(gold_ans: str | None, pred_ans: str | None, normalize) -> bool:
+    """True iff the extracted gold/pred answers match.
+
+    Fast path: normalized string equality (the legacy behavior — no regression).
+    Slow path: math_verify equivalence for forms strings miss (fractions vs
+    decimals, comma grouping, units, LaTeX). `normalize` is the per-mode
+    normalizer (`_normalize_number` for gsm8k, `_normalize_math` for boxed).
+    """
+    if not gold_ans or not pred_ans:
+        return False
+    if normalize(gold_ans) == normalize(pred_ans):
+        return True
+    return _math_verify_equal(gold_ans, pred_ans)
+
+
 def _make_boxed_reward():
     def _boxed_reward(completions, solution, **kwargs):
         rewards = []
         for gold, comp in zip(solution, completions):
             pred_text = _completion_to_text(comp)
-            gold_ans = _normalize_math(_extract_boxed(gold))
-            pred_ans = _normalize_math(_extract_boxed(pred_text))
-            if not gold_ans or not pred_ans:
-                rewards.append(0.0)
-                continue
-            rewards.append(1.0 if gold_ans == pred_ans else 0.0)
+            gold_ans = _extract_boxed(gold)
+            pred_ans = _extract_boxed(pred_text)
+            rewards.append(1.0 if _answers_match(gold_ans, pred_ans, _normalize_math) else 0.0)
         return rewards
 
     _boxed_reward.__name__ = "boxed_accuracy_reward"
@@ -344,12 +383,9 @@ def _make_gsm8k_reward():
         rewards = []
         for gold, comp in zip(solution, completions):
             pred_text = _completion_to_text(comp)
-            gold_ans = _normalize_number(_extract_gsm8k_gold(gold))
-            pred_ans = _normalize_number(_extract_gsm8k(pred_text))
-            if not gold_ans or not pred_ans:
-                rewards.append(0.0)
-                continue
-            rewards.append(1.0 if gold_ans == pred_ans else 0.0)
+            gold_ans = _extract_gsm8k_gold(gold)
+            pred_ans = _extract_gsm8k(pred_text)
+            rewards.append(1.0 if _answers_match(gold_ans, pred_ans, _normalize_number) else 0.0)
         return rewards
 
     _gsm8k_reward.__name__ = "gsm8k_accuracy_reward"
