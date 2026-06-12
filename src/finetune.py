@@ -91,12 +91,19 @@ class SFTCollator:
 # Dataset preparation
 # =============================================================================
 
-def _format_example(question, answer, tokenizer, use_chat_template):
+def _format_example(question, answer, tokenizer, use_chat_template, steps=None):
     """Tokenize one example into (input_ids, labels) with the prompt masked.
 
     The prompt prefix matches eval_math.encode_prompt so train- and eval-time
     prompts are identical.
+
+    When ``steps`` is given (steps_column mode, e.g. GSM8k-Aug's ``cot``), the
+    completion becomes ``<steps> #### <answer>`` so the reasoning steps lead up
+    to a '####'-marked final answer (matching the GSM-8K eval extractor). Loss
+    falls on the steps + answer; the question prompt stays masked.
     """
+    if steps is not None:
+        answer = f"{steps} #### {answer}"
     if use_chat_template and getattr(tokenizer, "chat_template", None):
         full_ids = tokenizer.apply_chat_template(
             [{"role": "user", "content": question},
@@ -133,12 +140,14 @@ def prepare_datasets(data_args, tokenizer):
     """
     num_proc = data_args.num_proc or min(os.cpu_count() or 1, 8)
     q_col, a_col = data_args.question_column, data_args.answer_column
+    steps_col = data_args.steps_column
     use_chat = data_args.use_chat_template
 
     def tokenize_fn(examples):
         ids_out, labels_out = [], []
-        for q, a in zip(examples[q_col], examples[a_col]):
-            ids, labels = _format_example(q, a, tokenizer, use_chat)
+        steps_list = examples[steps_col] if steps_col else [None] * len(examples[q_col])
+        for q, s, a in zip(examples[q_col], steps_list, examples[a_col]):
+            ids, labels = _format_example(q, a, tokenizer, use_chat, steps=s)
             ids_out.append(ids)
             labels_out.append(labels)
         return {"input_ids": ids_out, "labels": labels_out}

@@ -11,78 +11,78 @@
 
 runs:
 
-  - RUN_TAG: "grpo_numina_512_depth8_lr1e-4"
-    model_name_or_path: "outputs/finetune_checkpoint-99000_NuminaMath-CoT_lr5e-4_512_depth8"
-    dataset_name: "AI-MO/NuminaMath-CoT"          # -> problem/solution, config=default
-    reward_mode: "auto"                           
-    prompt_template_path: "scripts/config/prompt_templates.json"
-    prompt_template_key: "qwen_math_boxed"
-    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
-    learning_rate: 1e-4
-    max_steps: 3000
-    num_generations: 8
-    per_device_train_batch_size: 2
-    total_batch_size: 128
-    max_prompt_length: 512
-    max_completion_length: 2048
-    eval_holdout_size: 500
-    run_name_postfix: "numina_512_depth8_lr1e-4"
-    project_name: "posttraining-grpo-math"
+  # - RUN_TAG: "grpo_numina_512_depth8_lr1e-4"
+  #   model_name_or_path: "outputs/finetune_checkpoint-99000_NuminaMath-CoT_lr5e-4_512_depth8"
+  #   dataset_name: "AI-MO/NuminaMath-CoT"          # -> problem/solution, config=default
+  #   reward_mode: "auto"                           
+  #   prompt_template_path: "scripts/config/prompt_templates.json"
+  #   prompt_template_key: "qwen_math_boxed"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
+  #   learning_rate: 1e-4
+  #   max_steps: 3000
+  #   num_generations: 12
+  #   per_device_train_batch_size: 2
+  #   total_batch_size: 128
+  #   max_prompt_length: 512
+  #   max_completion_length: 1024
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "numina_512_depth8_lr1e-4"
+  #   project_name: "posttraining-grpo-math"
 
-  - RUN_TAG: "grpo_numina_512_depth8_lr5e-4"
-    model_name_or_path: "outputs/finetune_checkpoint-99000_NuminaMath-CoT_lr5e-4_512_depth8"
-    dataset_name: "AI-MO/NuminaMath-CoT"          # -> problem/solution, config=default
-    reward_mode: "auto"                           
-    prompt_template_path: "scripts/config/prompt_templates.json"
-    prompt_template_key: "qwen_math_boxed"
-    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
-    learning_rate: 5e-4
-    max_steps: 3000
-    num_generations: 8
-    per_device_train_batch_size: 2
-    total_batch_size: 128
-    max_prompt_length: 512
-    max_completion_length: 2048
-    eval_holdout_size: 500
-    run_name_postfix: "numina_512_depth8_lr5e-4"
-    project_name: "posttraining-grpo-math"
+  # - RUN_TAG: "grpo_numina_512_depth8_lr5e-4"
+  #   model_name_or_path: "outputs/finetune_checkpoint-99000_NuminaMath-CoT_lr5e-4_512_depth8"
+  #   dataset_name: "AI-MO/NuminaMath-CoT"          # -> problem/solution, config=default
+  #   reward_mode: "auto"                           
+  #   prompt_template_path: "scripts/config/prompt_templates.json"
+  #   prompt_template_key: "qwen_math_boxed"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
+  #   learning_rate: 5e-4
+  #   max_steps: 3000
+  #   num_generations: 12
+  #   per_device_train_batch_size: 2
+  #   total_batch_size: 128
+  #   max_prompt_length: 512
+  #   max_completion_length: 1024
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "numina_512_depth8_lr5e-4"
+  #   project_name: "posttraining-grpo-math"
 
   ### 1024
-  - RUN_TAG: "grpo_numina_1024_depth8_lr1e-4"
+  - RUN_TAG: "grpo_numina_1024_depth8_lr5e-5"
     model_name_or_path: "outputs/finetune_checkpoint-78000_NuminaMath-CoT_lr5e-4_1024_depth8"
     dataset_name: "AI-MO/NuminaMath-CoT"          # -> problem/solution, config=default
     reward_mode: "auto"                           
     prompt_template_path: "scripts/config/prompt_templates.json"
     prompt_template_key: "qwen_math_boxed"
     train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
-    learning_rate: 1e-4
+    learning_rate: 5e-5
     max_steps: 3000
-    num_generations: 8
+    num_generations: 16
     per_device_train_batch_size: 2
     total_batch_size: 128
     max_prompt_length: 512
-    max_completion_length: 2048
+    max_completion_length: 1024
     eval_holdout_size: 500
-    run_name_postfix: "numina_1024_depth8_lr1e-4"
+    run_name_postfix: "numina_1024_depth8_lr5e-5"
     project_name: "posttraining-grpo-math"
 
-  - RUN_TAG: "grpo_numina_1024_depth8_lr5e-4"
-    model_name_or_path: "outputs/finetune_checkpoint-78000_NuminaMath-CoT_lr5e-4_1024_depth8"
-    dataset_name: "AI-MO/NuminaMath-CoT"          # -> problem/solution, config=default
-    reward_mode: "auto"                           
-    prompt_template_path: "scripts/config/prompt_templates.json"
-    prompt_template_key: "qwen_math_boxed"
-    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
-    learning_rate: 5e-4
-    max_steps: 3000
-    num_generations: 8
-    per_device_train_batch_size: 2
-    total_batch_size: 128
-    max_prompt_length: 512
-    max_completion_length: 2048
-    eval_holdout_size: 500
-    run_name_postfix: "numina_1024_depth8_lr5e-4"
-    project_name: "posttraining-grpo-math"
+  # - RUN_TAG: "grpo_numina_1024_depth8_lr5e-4"
+  #   model_name_or_path: "outputs/finetune_checkpoint-78000_NuminaMath-CoT_lr5e-4_1024_depth8"
+  #   dataset_name: "AI-MO/NuminaMath-CoT"          # -> problem/solution, config=default
+  #   reward_mode: "auto"                           
+  #   prompt_template_path: "scripts/config/prompt_templates.json"
+  #   prompt_template_key: "qwen_math_boxed"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
+  #   learning_rate: 5e-4
+  #   max_steps: 3000
+  #   num_generations: 12
+  #   per_device_train_batch_size: 2
+  #   total_batch_size: 128
+  #   max_prompt_length: 512
+  #   max_completion_length: 1024
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "numina_1024_depth8_lr5e-4"
+  #   project_name: "posttraining-grpo-math"
     
   # ---------------------------------------------------------------------------
   # Baseline: NuminaMath-CoT, Qwen2.5-Math-1.5B-Instruct, small lr sweep
@@ -92,11 +92,11 @@ runs:
   #   dataset_name: "AI-MO/NuminaMath-CoT"
   #   learning_rate: 1e-6
   #   max_steps: 3000
-  #   num_generations: 8
+  #   num_generations: 12
   #   per_device_train_batch_size: 1
   #   gradient_accumulation_steps: 8
   #   max_prompt_length: 1024
-  #   max_completion_length: 2048
+  #   max_completion_length: 1024
   #   beta: 0.0
   #   epsilon: 0.2
   #   gradient_checkpointing: "True"

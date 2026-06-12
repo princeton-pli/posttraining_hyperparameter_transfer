@@ -231,9 +231,11 @@ def _make_accuracy_reward_after_marker(marker: str, step_reward_weight: float = 
 # handling nested braces. Used for NuminaMath-CoT and MATH-style datasets
 # whose gold solutions end with \boxed{answer}.
 #
-# `gsm8k` mode: extract the text after the last `####` (or `###`) marker
-# and compare numerically. Used for openai/gsm8k whose gold answers end
-# with `#### <number>`.
+# `gsm8k` mode: extract the predicted answer as the text after the last
+# `####` (or `###`) marker and compare numerically. The gold answer is taken
+# after the marker when present (openai/gsm8k, whose answers end with
+# `#### <number>`) or, when no marker is present, from the bare answer string
+# (zen-E/GSM8k-Aug, whose answer column holds just the final number).
 
 _BOXED_OPEN = re.compile(r"\\boxed\{")
 
@@ -291,6 +293,25 @@ def _extract_gsm8k(text: str) -> str | None:
     return None
 
 
+def _extract_gsm8k_gold(text: str) -> str | None:
+    """Gold answer for GSM8k-style data.
+
+    openai/gsm8k gold solutions end with `#### <number>`, but datasets like
+    zen-E/GSM8k-Aug store the bare answer (e.g. "750") in the answer column with
+    no marker. Prefer the after-marker value when a marker is present; otherwise
+    treat the whole (comma/period-stripped) string as the answer to match.
+    """
+    if not isinstance(text, str):
+        return None
+    marked = _extract_gsm8k(text)
+    if marked is not None:
+        return marked
+    candidate = text.strip()
+    if not candidate:
+        return None
+    return candidate.replace(",", "").rstrip(".")
+
+
 def _normalize_number(s: str | None) -> str | None:
     if s is None:
         return None
@@ -323,7 +344,7 @@ def _make_gsm8k_reward():
         rewards = []
         for gold, comp in zip(solution, completions):
             pred_text = _completion_to_text(comp)
-            gold_ans = _normalize_number(_extract_gsm8k(gold))
+            gold_ans = _normalize_number(_extract_gsm8k_gold(gold))
             pred_ans = _normalize_number(_extract_gsm8k(pred_text))
             if not gold_ans or not pred_ans:
                 rewards.append(0.0)
@@ -899,7 +920,9 @@ def main():
     # -------------------------------------------------------------------------
     # Reward mode is dataset-specific:
     #   - 'boxed'  : extract \boxed{...} from completion + gold (NuminaMath/MATH)
-    #   - 'gsm8k'  : extract numerical answer after ####/### (openai/gsm8k)
+    #   - 'gsm8k'  : numerical answer match — pred extracted after ####/###,
+    #                gold after the marker or, if absent, the bare answer column
+    #                (openai/gsm8k and zen-E/GSM8k-Aug)
     #   - 'marker' : extract text after the last `sep` from both, then compare
     #                (case-insensitive, whitespace-normalized). Works for both
     #                with-steps and answer-only SFT-prepared data, and for

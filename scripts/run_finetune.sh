@@ -84,6 +84,18 @@ case "${dataset_name_lc}" in
         : "${eval_split:=test}"
         dataset_config="default"
         ;;
+    *gsm8k-aug*|*gsm8k_aug*)
+        # GSM8k-Aug (zen-E/GSM8k-Aug): question / cot (steps) / answer (number).
+        # steps_column=cot -> completion is "<cot> #### <answer>".
+        : "${question_column:=question}"
+        : "${answer_column:=answer}"
+        : "${steps_column:=cot}"
+        : "${max_seq_length:=512}"
+        : "${max_new_tokens:=256}"
+        : "${dataset_split:=train}"
+        : "${eval_split:=test}"
+        dataset_config=""
+        ;;
     *gsm8k*)
         : "${question_column:=question}"
         : "${answer_column:=answer}"
@@ -102,6 +114,7 @@ dataset_split=${dataset_split:-"train"}
 eval_split=${eval_split:-"test"}
 question_column=${question_column:-"question"}
 answer_column=${answer_column:-"answer"}
+steps_column=${steps_column:-""}
 use_chat_template=${use_chat_template:-False}
 eval_answer_style=${eval_answer_style:-"auto"}
 eval_holdout_size=${eval_holdout_size:-""}
@@ -163,6 +176,7 @@ OPTIONAL_ARGS=""
 [ -n "${dataset_config}" ]          && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_config ${dataset_config}"
 [ -n "${eval_dataset_path}" ]       && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_dataset_path ${eval_dataset_path}"
 [ -n "${eval_holdout_size}" ]       && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_holdout_size ${eval_holdout_size}"
+[ -n "${steps_column}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --steps_column ${steps_column}"
 [ -n "${train_tokenized_cache}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --train_tokenized_cache ${train_tokenized_cache}"
 [ -n "${eval_tokenized_cache}" ]    && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_tokenized_cache ${eval_tokenized_cache}"
 
@@ -194,7 +208,7 @@ echo "==========================================================================
 echo "[INFO] Run name:           $run_name"
 echo "[INFO] Model:              $model_name_or_path (from_pretrained=$from_pretrained)"
 echo "[INFO] Dataset:            ${dataset_path:-${dataset_name}}${dataset_config:+ (${dataset_config})}"
-echo "[INFO] Columns:            q=$question_column  a=$answer_column"
+echo "[INFO] Columns:            q=$question_column  a=$answer_column${steps_column:+  steps=$steps_column}"
 echo "[INFO] Eval answer style:  $eval_answer_style"
 echo "[INFO] Max seq length:     $max_seq_length   max_new_tokens: $max_new_tokens"
 echo "[INFO] Learning rate:      $learning_rate"

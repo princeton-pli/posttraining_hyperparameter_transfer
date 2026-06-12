@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-gpu=10
 #SBATCH --mem-per-gpu=60G
 #SBATCH --gres=gpu:2
-#SBATCH --time=24:00:00
+#SBATCH --time=12:00:00
 #SBATCH --account=pli
 #SBATCH --partition=pli-c
 #SBATCH --output=outputs/slurm/grpo-%j.out
