@@ -93,7 +93,7 @@ runs:
   # ---------------------------------------------------------------------------
   # width 2048, depth 8
   # ---------------------------------------------------------------------------
-  - RUN_TAG: "pretrain_llama_200k_fineweb_lr5e-4_2048_depth8"
+  - RUN_TAG: "pretrain_llama_200k_fineweb_wd_lr5e-4_2048_depth8"
     model_name_or_path: "llama"
     from_pretrained: "False"
     data_mode: "text"
@@ -107,19 +107,19 @@ runs:
     per_device_train_batch_size: 4
     total_batch_size: 256
     warmup_steps: 500
-    weight_decay: 0.1
+    weight_decay: 0.028496672
     save_steps: 1000
     eval_steps: 1000
     eval_holdout_size: 1000
     set_hidden_size: 2048
     set_num_hidden_layers: 8
-    run_name_postfix: "2048_depth8_200k_fineweb_lr5e-4"
+    run_name_postfix: "2048_depth8_200k_fineweb_wd_lr5e-4"
     project_name: "posttraining"
 
   # ---------------------------------------------------------------------------
   # depth 12, width 512 / 1024 / 2048
   # ---------------------------------------------------------------------------
-  - RUN_TAG: "pretrain_llama_200k_fineweb_lr5e-4_512_depth12"
+  - RUN_TAG: "pretrain_llama_200k_fineweb_wd_lr5e-4_512_depth12"
     model_name_or_path: "llama"
     from_pretrained: "False"
     data_mode: "text"
@@ -133,16 +133,16 @@ runs:
     per_device_train_batch_size: 8
     total_batch_size: 256
     warmup_steps: 500
-    weight_decay: 0.1
+    weight_decay: 0.091896408
     save_steps: 1000
     eval_steps: 1000
     eval_holdout_size: 1000
     set_hidden_size: 512
     set_num_hidden_layers: 12
-    run_name_postfix: "512_depth12_200k_fineweb_lr5e-4"
+    run_name_postfix: "512_depth12_200k_fineweb_wd_lr5e-4"
     project_name: "posttraining"
 
-  - RUN_TAG: "pretrain_llama_200k_fineweb_lr5e-4_1024_depth12"
+  - RUN_TAG: "pretrain_llama_200k_fineweb_wd_lr5e-4_1024_depth12"
     model_name_or_path: "llama"
     from_pretrained: "False"
     data_mode: "text"
@@ -156,16 +156,16 @@ runs:
     per_device_train_batch_size: 8
     total_batch_size: 256
     warmup_steps: 500
-    weight_decay: 0.1
+    weight_decay: 0.045946284
     save_steps: 1000
     eval_steps: 1000
     eval_holdout_size: 1000
     set_hidden_size: 1024
     set_num_hidden_layers: 12
-    run_name_postfix: "1024_depth12_200k_fineweb_lr5e-4"
+    run_name_postfix: "1024_depth12_200k_fineweb_wd_lr5e-4"
     project_name: "posttraining"
 
-  - RUN_TAG: "pretrain_llama_200k_fineweb_lr5e-4_2048_depth12"
+  - RUN_TAG: "pretrain_llama_200k_fineweb_wd_lr5e-4_2048_depth12"
     model_name_or_path: "llama"
     from_pretrained: "False"
     data_mode: "text"
@@ -179,19 +179,19 @@ runs:
     per_device_train_batch_size: 4
     total_batch_size: 256
     warmup_steps: 500
-    weight_decay: 0.1
+    weight_decay: 0.022973142
     save_steps: 1000
     eval_steps: 1000
     eval_holdout_size: 1000
     set_hidden_size: 2048
     set_num_hidden_layers: 12
-    run_name_postfix: "2048_depth12_200k_fineweb_lr5e-4"
+    run_name_postfix: "2048_depth12_200k_fineweb_wd_lr5e-4"
     project_name: "posttraining"
 
   # ---------------------------------------------------------------------------
   # depth 16, width 512 / 1024 / 2048
   # ---------------------------------------------------------------------------
-  - RUN_TAG: "pretrain_llama_200k_fineweb_lr5e-4_512_depth16"
+  - RUN_TAG: "pretrain_llama_200k_fineweb_wd_lr5e-4_512_depth16"
     model_name_or_path: "llama"
     from_pretrained: "False"
     data_mode: "text"
@@ -205,16 +205,16 @@ runs:
     per_device_train_batch_size: 8
     total_batch_size: 256
     warmup_steps: 500
-    weight_decay: 0.1
+    weight_decay: 0.07697152
     save_steps: 1000
     eval_steps: 1000
     eval_holdout_size: 1000
     set_hidden_size: 512
     set_num_hidden_layers: 16
-    run_name_postfix: "512_depth16_200k_fineweb_lr5e-4"
+    run_name_postfix: "512_depth16_200k_fineweb_wd_lr5e-4"
     project_name: "posttraining"
 
-  - RUN_TAG: "pretrain_llama_200k_fineweb_lr5e-4_1024_depth16"
+  - RUN_TAG: "pretrain_llama_200k_fineweb_wd_lr5e-4_1024_depth16"
     model_name_or_path: "llama"
     from_pretrained: "False"
     data_mode: "text"
@@ -228,16 +228,16 @@ runs:
     per_device_train_batch_size: 8
     total_batch_size: 256
     warmup_steps: 500
-    weight_decay: 0.1
+    weight_decay: 0.038487106
     save_steps: 1000
     eval_steps: 1000
     eval_holdout_size: 1000
     set_hidden_size: 1024
     set_num_hidden_layers: 16
-    run_name_postfix: "1024_depth16_200k_fineweb_lr5e-4"
+    run_name_postfix: "1024_depth16_200k_fineweb_wd_lr5e-4"
     project_name: "posttraining"
 
-  - RUN_TAG: "pretrain_llama_200k_fineweb_lr5e-4_2048_depth16"
+  - RUN_TAG: "pretrain_llama_200k_fineweb_wd_lr5e-4_2048_depth16"
     model_name_or_path: "llama"
     from_pretrained: "False"
     data_mode: "text"
@@ -251,12 +251,12 @@ runs:
     per_device_train_batch_size: 4
     total_batch_size: 256
     warmup_steps: 500
-    weight_decay: 0.1
+    weight_decay: 0.0192432168
     save_steps: 1000
     eval_steps: 1000
     eval_holdout_size: 1000
     set_hidden_size: 2048
     set_num_hidden_layers: 16
-    run_name_postfix: "2048_depth16_200k_fineweb_lr5e-4"
+    run_name_postfix: "2048_depth16_200k_fineweb_wd_lr5e-4"
     project_name: "posttraining"
     

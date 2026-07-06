@@ -88,6 +88,7 @@ filter_prompt_length=${filter_prompt_length:-True}
 train_tokenized_cache=${train_tokenized_cache:-""}
 eval_tokenized_cache=${eval_tokenized_cache:-""}
 num_proc=${num_proc:-4}
+proper_scaling=${proper_scaling:-"True"}
 
 # ============================================================================
 # GRPO HYPERPARAMETERS
@@ -184,7 +185,7 @@ OPTIONAL_ARGS=""
 [ -n "${min_p}" ]                   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --min_p ${min_p}"
 [ -n "${fsdp}" ]                    && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp \"${fsdp}\""
 [ -n "${fsdp_config}" ]             && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp_config ${fsdp_config}"
-
+[ -n "${proper_scaling}" ]          && OPTIONAL_ARGS="${OPTIONAL_ARGS} --proper_scaling ${proper_scaling}"
 # ============================================================================
 # TRAINING COMMAND
 # ============================================================================
