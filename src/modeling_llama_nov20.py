@@ -652,8 +652,9 @@ class ScaledLlamaForCausalLM(LlamaPreTrainedModel, GenerationMixin):
     _pp_plan = {"lm_head": (["hidden_states"], ["logits"])}
 
     def __init__(self, config):
-        if bool(getattr(config, "proper_scaling", False)):
-            config.tie_word_embeddings = False
+        # The custom lm_head (CompletePLMHead / ScaledLinear) is never tie-able,
+        # so disable weight tying regardless of proper_scaling.
+        config.tie_word_embeddings = False
         super().__init__(config)
         self.model = LlamaModel(config)
         self.vocab_size = config.vocab_size
