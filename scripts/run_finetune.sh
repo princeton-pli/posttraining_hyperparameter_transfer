@@ -50,7 +50,9 @@ resume_from_checkpoint=${resume_from_checkpoint:-""}
 # ModelArguments (custom Llama / CompleteP scaling). Used when from_pretrained=False
 # with model_name_or_path="llama"; ignored when loading a scaled checkpoint (its
 # config already carries these). Leave blank to use dataclass defaults.
-proper_scaling=${proper_scaling:-True}
+# Forwarded only when explicitly set (e.g. via sweep yaml); an explicit value
+# overrides the checkpoint config's proper_scaling, unset defers to it.
+proper_scaling=${proper_scaling:-""}
 depth_alpha=${depth_alpha:-""}
 output_mult=${output_mult:-""}
 base_hidden_size=${base_hidden_size:-""}

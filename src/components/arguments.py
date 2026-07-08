@@ -8,9 +8,16 @@ from transformers import TrainingArguments as HFTrainingArguments
 class ModelArguments:
     """Arguments for the model."""
 
-    proper_scaling: bool = field(
-        default=True,
-        metadata={"help": "Use proper scaling for the model."},
+    proper_scaling: Optional[bool] = field(
+        default=None,
+        metadata={
+            "help": (
+                "Use proper (CompleteP) scaling for the model. When set explicitly, "
+                "this is the source of truth and overrides any `proper_scaling` value "
+                "in a loaded checkpoint config. None = defer to the checkpoint config "
+                "(from_pretrained) or True (from scratch)."
+            )
+        },
     )
     base_num_hidden_layers: int = field(
         default=1,
@@ -284,6 +291,18 @@ class GRPOArguments:
     `dataset_path`, `dataset_name`, `dataset_split`, `eval_holdout_size`, and
     `num_proc` live on :class:`TrainingArguments`.
     """
+
+    proper_scaling: Optional[bool] = field(
+        default=None,
+        metadata={
+            "help": (
+                "Use proper (CompleteP) scaling for the policy model. When set "
+                "explicitly, this is the source of truth and overrides the "
+                "`proper_scaling` value in the loaded checkpoint config. "
+                "None = defer to the checkpoint config."
+            )
+        },
+    )
 
     beta: float = field(
         default=0.0,

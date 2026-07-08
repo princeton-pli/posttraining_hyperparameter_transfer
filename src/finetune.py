@@ -220,7 +220,7 @@ def _is_scaled_llama_checkpoint(config) -> bool:
     archs = getattr(config, "architectures", None) or []
     if any("ScaledLlamaForCausalLM" in a for a in archs):
         return True
-    return bool(getattr(config, "proper_scaling", False))
+    return bool(getattr(config, "proper_scaling", True))
 
 
 def load_model(model_args, training_args, tokenizer):
@@ -232,11 +232,22 @@ def load_model(model_args, training_args, tokenizer):
     if training_args.from_pretrained:
         config = AutoConfig.from_pretrained(name)
         config._attn_implementation = attn_impl
+        # An explicit --proper_scaling flag is the source of truth over the
+        # value stored in the checkpoint config.
+        if model_args.proper_scaling is not None:
+            ckpt_value = getattr(config, "proper_scaling", None)
+            if ckpt_value is not None and bool(ckpt_value) != bool(model_args.proper_scaling):
+                logger.warning(
+                    "Overriding checkpoint proper_scaling=%s with --proper_scaling=%s",
+                    ckpt_value,
+                    model_args.proper_scaling,
+                )
+            config.proper_scaling = bool(model_args.proper_scaling)
         if _is_scaled_llama_checkpoint(config):
             logger.info("Detected ScaledLlamaForCausalLM checkpoint — loading with custom class.")
             model = ScaledLlamaForCausalLM.from_pretrained(
                 name, config=config, torch_dtype=torch.bfloat16, attn_implementation=attn_impl)
-            if bool(getattr(model.config, "proper_scaling", False)):
+            if bool(getattr(model.config, "proper_scaling", True)):
                 convert_lm_head_to_completep(model)
             use_custom_scaling = True
         else:
@@ -256,7 +267,7 @@ def load_model(model_args, training_args, tokenizer):
         else:
             model = AutoModelForCausalLM.from_config(config)
 
-    proper_scaling = use_custom_scaling and bool(getattr(model.config, "proper_scaling", False))
+    proper_scaling = use_custom_scaling and bool(getattr(model.config, "proper_scaling", True))
     if proper_scaling:
         model.config.tie_word_embeddings = False
 
@@ -377,7 +388,7 @@ def main():
             f"(from_pretrained={training_args.from_pretrained}, scaling={use_custom_scaling})",
             f"  architecture  : hidden={cfg.hidden_size} layers={cfg.num_hidden_layers} "
             f"heads={cfg.num_attention_heads} vocab={cfg.vocab_size}  params={n_params/1e6:.1f}M",
-            (f"  completep     : proper_scaling={getattr(cfg, 'proper_scaling', False)} "
+            (f"  completep     : proper_scaling={getattr(cfg, 'proper_scaling', True)} "
              f"base_hidden={getattr(cfg, 'base_hidden_size', '-')} "
              f"base_layers={getattr(cfg, 'base_num_hidden_layers', '-')} "
              f"depth_alpha={getattr(cfg, 'depth_alpha', '-')} "

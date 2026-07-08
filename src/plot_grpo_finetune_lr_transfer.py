@@ -154,6 +154,21 @@ def plot(df: pd.DataFrame, output_dir: Path, point: str):
         plt.close(fig)
         print(f"Saved {name} plot: {out}")
 
+    # All 9 (depth, width) combos as separate curves.
+    fig, (ax_d, ax_w) = plt.subplots(1, 2, figsize=(13, 5.5), sharey=True)
+    _panel_all(ax_d, df, "depth", "width",
+               "All 9 combos (color = depth, style = width)")
+    _panel_all(ax_w, df, "width", "depth",
+               "All 9 combos (color = width, style = depth)")
+    ax_d.set_ylabel(f"GSM8k test accuracy ({point} eval_reward)")
+    fig.suptitle("GRPO fine-tune LR transfer, all depth x width combos (GSM8k-Aug)",
+                 fontsize=13)
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    out = output_dir / "finetune_lr_transfer_all_combos.png"
+    fig.savefig(out, dpi=180)
+    plt.close(fig)
+    print(f"Saved all-combos plot: {out}")
+
 
 def main():
     args = parse_args()

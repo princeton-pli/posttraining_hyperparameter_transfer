@@ -344,7 +344,10 @@ class CompletePTrainer(Trainer):
 
 
 def configure_custom_llama_config(config, model_args: ModelArguments):
-    config.proper_scaling = bool(model_args.proper_scaling)
+    # proper_scaling=None means "not explicitly set"; default to True from scratch.
+    config.proper_scaling = (
+        True if model_args.proper_scaling is None else bool(model_args.proper_scaling)
+    )
     config.depth_alpha = float(model_args.depth_alpha)
     config.base_num_hidden_layers = int(model_args.base_num_hidden_layers)
     config.base_hidden_size = int(model_args.base_hidden_size)

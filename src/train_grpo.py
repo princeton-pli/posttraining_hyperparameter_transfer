@@ -843,6 +843,18 @@ def main():
     model_config = AutoConfig.from_pretrained(model_path)
     model_config._attn_implementation = attn_impl
 
+    # An explicit --proper_scaling flag is the source of truth over the value
+    # stored in the checkpoint config.
+    if grpo_args.proper_scaling is not None:
+        ckpt_value = getattr(model_config, "proper_scaling", None)
+        if ckpt_value is not None and bool(ckpt_value) != bool(grpo_args.proper_scaling):
+            logger.warning(
+                "Overriding checkpoint proper_scaling=%s with --proper_scaling=%s",
+                ckpt_value,
+                grpo_args.proper_scaling,
+            )
+        model_config.proper_scaling = bool(grpo_args.proper_scaling)
+
     if _is_scaled_llama_checkpoint(model_config):
         logger.info(
             "Detected ScaledLlamaForCausalLM checkpoint (architectures=%s, "

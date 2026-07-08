@@ -88,7 +88,9 @@ filter_prompt_length=${filter_prompt_length:-True}
 train_tokenized_cache=${train_tokenized_cache:-""}
 eval_tokenized_cache=${eval_tokenized_cache:-""}
 num_proc=${num_proc:-4}
-proper_scaling=${proper_scaling:-"True"}
+# Forwarded only when explicitly set (e.g. via sweep yaml); an explicit value
+# overrides the checkpoint config's proper_scaling, unset defers to it.
+proper_scaling=${proper_scaling:-""}
 
 # ============================================================================
 # GRPO HYPERPARAMETERS
