@@ -1,0 +1,65 @@
+# Math SFT Finetuning — GSM8k-Aug on BASELINE (proper_scaling=False) pretrained
+# checkpoints (standard parameterization, no CompleteP rescaling).
+#
+# Pretrained baselines (fineweb-edu, lr 5e-4, wandb run names
+# pretrain_llama_lr5e-4_{512,1024}_depth8_200k_fineweb_lr5e-4):
+#   outputs/pretrain_llama_lr5e-4_512_depth8_200k_fineweb_lr5e-4/checkpoint-9650
+#   outputs/pretrain_llama_lr5e-4_1024_depth8_200k_fineweb_lr5e-4/checkpoint-19301
+#
+# Hyperparameters mirror the previous finetune runs at this scale
+# (finetune_checkpoint-{99000,78000}_GSM8k-Aug_lr5e-4_{512,1024}_depth8):
+# lr 5e-4, 5000 steps, total batch 256. proper_scaling is forced False so the
+# finetune stays in standard parameterization.
+#
+# Usage:
+#   SWEEP_PARAMS_YAML=scripts/config/sweep_params_finetune_gsm8k_baseline.yaml ./scripts/submit_finetune.sh
+
+runs:
+
+  # ---- width 512, depth 8 (baseline) ----
+  - RUN_TAG: "finetune_llama_gsm8k_baseline_512_depth8_lr5e-4"
+    model_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_200k_fineweb_lr5e-4/checkpoint-9650"
+    from_pretrained: "True"
+    proper_scaling: "False"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_eval_tokenized"
+    steps_column: "cot"
+    max_seq_length: 512
+    max_new_tokens: 256
+    learning_rate: 5e-4
+    max_steps: 3000
+    per_device_train_batch_size: 64
+    total_batch_size: 256
+    warmup_steps: 200
+    weight_decay: 0.01
+    eval_steps: 500
+    save_steps: 1000
+    run_name_postfix: "512_depth8_baseline"
+    project_name: "posttraining-finetune-baseline"
+
+  # ---- width 1024, depth 8 (baseline) ----
+  - RUN_TAG: "finetune_llama_gsm8k_baseline_1024_depth8_lr5e-4"
+    model_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_200k_fineweb_lr5e-4/checkpoint-19301"
+    from_pretrained: "True"
+    proper_scaling: "False"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_eval_tokenized"
+    steps_column: "cot"
+    max_seq_length: 512
+    max_new_tokens: 256
+    learning_rate: 5e-4
+    max_steps: 3000
+    per_device_train_batch_size: 64
+    total_batch_size: 256
+    warmup_steps: 200
+    weight_decay: 0.01
+    eval_steps: 500
+    save_steps: 1000
+    run_name_postfix: "1024_depth8_baseline"
+    project_name: "posttraining-finetune-baseline"

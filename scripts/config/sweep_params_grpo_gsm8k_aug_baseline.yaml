@@ -1,0 +1,257 @@
+# GRPO Training Sweep — GSM8k-Aug on BASELINE (proper_scaling=False) SFT
+# checkpoints (standard parameterization, no CompleteP rescaling).
+#
+# SFT checkpoints (from sweep_params_finetune_gsm8k_baseline.yaml, lr 5e-4,
+# checkpoint-3000 of the 5000-step runs):
+#   outputs/finetune_checkpoint-9650_GSM8k-Aug_lr5e-4_512_depth8_baseline/checkpoint-3000
+#   outputs/finetune_checkpoint-19301_GSM8k-Aug_lr5e-4_1024_depth8_baseline/checkpoint-3000
+#
+# proper_scaling is forced False so GRPO stays in standard parameterization
+# (the checkpoint configs already record proper_scaling=false; the explicit
+# override guards against accidental rescaling).
+#
+# All other hyperparameters mirror sweep_params_grpo_gsm8k_aug.yaml, sweeping
+# the same GRPO learning-rate grid {1e-6, 5e-6, 1e-5, 5e-5, 1e-4} per model.
+#
+# Usage:
+#   SWEEP_PARAMS_YAML=scripts/config/sweep_params_grpo_gsm8k_aug_baseline.yaml ./scripts/submit_grpo.sh
+
+runs:
+
+  # ===========================================================================
+  # width 512 / depth 8 (baseline)
+  # ===========================================================================
+
+  - RUN_TAG: "gen8_depth8_512_baseline_lr1e-6"
+    model_name_or_path: "outputs/finetune_checkpoint-9650_GSM8k-Aug_lr5e-4_512_depth8_baseline/checkpoint-3000"
+    proper_scaling: "False"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    learning_rate: 1e-6
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 2
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "gsm8k_aug_gen8_depth8_512_baseline_lr1e-6"
+    project_name: "posttraining-grpo-gsm8k-baseline"
+
+  - RUN_TAG: "gen8_depth8_512_baseline_lr5e-6"
+    model_name_or_path: "outputs/finetune_checkpoint-9650_GSM8k-Aug_lr5e-4_512_depth8_baseline/checkpoint-3000"
+    proper_scaling: "False"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    learning_rate: 5e-6
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 2
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "gsm8k_aug_gen8_depth8_512_baseline_lr5e-6"
+    project_name: "posttraining-grpo-gsm8k-baseline"
+
+  - RUN_TAG: "gen8_depth8_512_baseline_lr1e-5"
+    model_name_or_path: "outputs/finetune_checkpoint-9650_GSM8k-Aug_lr5e-4_512_depth8_baseline/checkpoint-3000"
+    proper_scaling: "False"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    learning_rate: 1e-5
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 2
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "gsm8k_aug_gen8_depth8_512_baseline_lr1e-5"
+    project_name: "posttraining-grpo-gsm8k-baseline"
+
+  - RUN_TAG: "gen8_depth8_512_baseline_lr5e-5"
+    model_name_or_path: "outputs/finetune_checkpoint-9650_GSM8k-Aug_lr5e-4_512_depth8_baseline/checkpoint-3000"
+    proper_scaling: "False"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    learning_rate: 5e-5
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 2
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "gsm8k_aug_gen8_depth8_512_baseline_lr5e-5"
+    project_name: "posttraining-grpo-gsm8k-baseline"
+
+  - RUN_TAG: "gen8_depth8_512_baseline_lr1e-4"
+    model_name_or_path: "outputs/finetune_checkpoint-9650_GSM8k-Aug_lr5e-4_512_depth8_baseline/checkpoint-3000"
+    proper_scaling: "False"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    learning_rate: 1e-4
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 2
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "gsm8k_aug_gen8_depth8_512_baseline_lr1e-4"
+    project_name: "posttraining-grpo-gsm8k-baseline"
+
+  # ===========================================================================
+  # width 1024 / depth 8 (baseline)
+  # ===========================================================================
+
+  - RUN_TAG: "gen8_depth8_1024_baseline_lr1e-6"
+    model_name_or_path: "outputs/finetune_checkpoint-19301_GSM8k-Aug_lr5e-4_1024_depth8_baseline/checkpoint-3000"
+    proper_scaling: "False"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    learning_rate: 1e-6
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 2
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "gsm8k_aug_gen8_depth8_1024_baseline_lr1e-6"
+    project_name: "posttraining-grpo-gsm8k-baseline"
+
+  - RUN_TAG: "gen8_depth8_1024_baseline_lr5e-6"
+    model_name_or_path: "outputs/finetune_checkpoint-19301_GSM8k-Aug_lr5e-4_1024_depth8_baseline/checkpoint-3000"
+    proper_scaling: "False"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    learning_rate: 5e-6
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 2
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "gsm8k_aug_gen8_depth8_1024_baseline_lr5e-6"
+    project_name: "posttraining-grpo-gsm8k-baseline"
+
+  - RUN_TAG: "gen8_depth8_1024_baseline_lr1e-5"
+    model_name_or_path: "outputs/finetune_checkpoint-19301_GSM8k-Aug_lr5e-4_1024_depth8_baseline/checkpoint-3000"
+    proper_scaling: "False"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    learning_rate: 1e-5
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 2
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "gsm8k_aug_gen8_depth8_1024_baseline_lr1e-5"
+    project_name: "posttraining-grpo-gsm8k-baseline"
+
+  - RUN_TAG: "gen8_depth8_1024_baseline_lr5e-5"
+    model_name_or_path: "outputs/finetune_checkpoint-19301_GSM8k-Aug_lr5e-4_1024_depth8_baseline/checkpoint-3000"
+    proper_scaling: "False"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    learning_rate: 5e-5
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 2
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "gsm8k_aug_gen8_depth8_1024_baseline_lr5e-5"
+    project_name: "posttraining-grpo-gsm8k-baseline"
+
+  - RUN_TAG: "gen8_depth8_1024_baseline_lr1e-4"
+    model_name_or_path: "outputs/finetune_checkpoint-19301_GSM8k-Aug_lr5e-4_1024_depth8_baseline/checkpoint-3000"
+    proper_scaling: "False"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    learning_rate: 1e-4
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 2
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "gsm8k_aug_gen8_depth8_1024_baseline_lr1e-4"
+    project_name: "posttraining-grpo-gsm8k-baseline"
