@@ -45,7 +45,7 @@ num_hidden_layers=${num_hidden_layers:-""}
 resume_from_checkpoint=${resume_from_checkpoint:-""}
 
 # ModelArguments (custom Llama / CompleteP scaling). Leave blank to use dataclass defaults.
-proper_scaling=${proper_scaling:-True}
+proper_scaling=${proper_scaling:-False}
 depth_alpha=${depth_alpha:-""}
 output_mult=${output_mult:-""}
 base_hidden_size=${base_hidden_size:-""}

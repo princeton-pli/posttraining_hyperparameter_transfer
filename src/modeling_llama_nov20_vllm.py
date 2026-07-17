@@ -17,11 +17,8 @@ all gated by ``config.proper_scaling``:
      before being added to the residual stream.
   3. The unembedding (``lm_head``) output is multiplied by
      ``output_mult * (base_hidden_size / hidden_size)``
-     when ``proper_scaling=True``, or by
-     ``base_hidden_size / hidden_size``
-     when ``proper_scaling=False`` (matching the HF code path that runs
-     ``lm_head(hidden * width_scaling_factor)``, equivalent for a bias-less
-     linear).
+     when ``proper_scaling=True``. When ``proper_scaling=False`` the HF
+     model uses a plain ``nn.Linear`` head with no extra scaling.
 
 To preserve numerical equivalence at zero runtime cost, this file folds
 (2) and (3) into the underlying weights at load time, and patches (1) on
@@ -39,11 +36,13 @@ the attention layer at construction time:
     ``self.scaling`` and the inner ``self.attn.impl.scale`` after the
     parent constructor runs.
 
-In addition, the HF checkpoint stores ScaledLinear weights under a nested
-``.linear.`` parameter (e.g. ``...q_proj.linear.weight``). The
-``_remap_and_scale_weights`` helper strips that infix so vLLM's stock
-weight loader (which expects flat names like ``...q_proj.weight``) can
-consume the file unchanged.
+In addition, HF checkpoints with ``proper_scaling=True`` (and legacy
+baseline checkpoints saved before ScaledLinear was gated on that flag)
+store ScaledLinear weights under a nested ``.linear.`` parameter
+(e.g. ``...q_proj.linear.weight``). The ``_remap_and_scale_weights``
+helper strips that infix so vLLM's stock weight loader (which expects
+flat names like ``...q_proj.weight``) can consume the file unchanged;
+new baseline checkpoints already use flat names and pass through.
 
 Usage::
 
@@ -106,15 +105,13 @@ def _lm_head_scale(config: LlamaConfig) -> float:
     Mirrors the HF model:
       * proper_scaling=True : ``output_mult * (base_hidden_size / hidden_size)``
         (= ``CompletePLMHead.forward_scale``)
-      * proper_scaling=False: ``base_hidden_size / hidden_size``
-        (= the ``width_scaling_factor`` that HF applies to the input of a
-        bias-less ``lm_head``, which is equivalent to scaling the logits)
+      * proper_scaling=False: 1.0 (plain ``nn.Linear`` head, no extra scaling)
     """
-    base_hidden = int(getattr(config, "base_hidden_size", config.hidden_size))
-    ratio = base_hidden / float(config.hidden_size)
     if bool(getattr(config, "proper_scaling", False)):
+        base_hidden = int(getattr(config, "base_hidden_size", config.hidden_size))
+        ratio = base_hidden / float(config.hidden_size)
         return float(getattr(config, "output_mult", 1.0)) * ratio
-    return ratio
+    return 1.0
 
 
 # ---------------------------------------------------------------------------

@@ -86,7 +86,7 @@ class ScaledLinear(nn.Module):
             self.init_std = float(init_std)
             self.linear = nn.Linear(self.fan_in, self.fan_out, bias=False)
             self.bias = nn.Parameter(torch.zeros(self.fan_out)) if bias else None
-        else:
+        else: # ydong: this does not have an effect as ScaledLinear is now gated on proper_scaling
             if init_std is None:
                 init_std = sigma_base * self.width_scaling_factor
             self.init_std = float(init_std)
@@ -293,32 +293,37 @@ class LlamaMLP(nn.Module):
         self.config = config
         self.hidden_size = config.hidden_size
         self.intermediate_size = config.intermediate_size
-        base_hidden_size = getattr(config, "base_hidden_size", config.hidden_size)
-        base_intermediate_size = getattr(config, "base_intermediate_size", config.intermediate_size)
-        self.gate_proj = ScaledLinear(
-            self.hidden_size,
-            self.intermediate_size,
-            bias=config.mlp_bias,
-            config=config,
-            base_fan_in=base_hidden_size,
-            role="hidden_matrix",
-        )
-        self.up_proj = ScaledLinear(
-            self.hidden_size,
-            self.intermediate_size,
-            bias=config.mlp_bias,
-            config=config,
-            base_fan_in=base_hidden_size,
-            role="hidden_matrix",
-        )
-        self.down_proj = ScaledLinear(
-            self.intermediate_size,
-            self.hidden_size,
-            bias=config.mlp_bias,
-            config=config,
-            base_fan_in=base_intermediate_size,
-            role="hidden_matrix",
-        )
+        if bool(getattr(config, "proper_scaling", False)):
+            base_hidden_size = getattr(config, "base_hidden_size", config.hidden_size)
+            base_intermediate_size = getattr(config, "base_intermediate_size", config.intermediate_size)
+            self.gate_proj = ScaledLinear(
+                self.hidden_size,
+                self.intermediate_size,
+                bias=config.mlp_bias,
+                config=config,
+                base_fan_in=base_hidden_size,
+                role="hidden_matrix",
+            )
+            self.up_proj = ScaledLinear(
+                self.hidden_size,
+                self.intermediate_size,
+                bias=config.mlp_bias,
+                config=config,
+                base_fan_in=base_hidden_size,
+                role="hidden_matrix",
+            )
+            self.down_proj = ScaledLinear(
+                self.intermediate_size,
+                self.hidden_size,
+                bias=config.mlp_bias,
+                config=config,
+                base_fan_in=base_intermediate_size,
+                role="hidden_matrix",
+            )
+        else:
+            self.gate_proj = nn.Linear(self.hidden_size, self.intermediate_size, bias=config.mlp_bias)
+            self.up_proj = nn.Linear(self.hidden_size, self.intermediate_size, bias=config.mlp_bias)
+            self.down_proj = nn.Linear(self.intermediate_size, self.hidden_size, bias=config.mlp_bias)
         self.act_fn = ACT2FN[config.hidden_act]
 
     def forward(self, x):
@@ -382,40 +387,46 @@ class LlamaAttention(nn.Module):
         self.is_causal = True
 
         d = config.hidden_size
-        base_hidden_size = getattr(config, "base_hidden_size", d)
         o_fan_in = config.num_attention_heads * self.head_dim
-        self.q_proj = ScaledLinear(
-            d,
-            config.num_attention_heads * self.head_dim,
-            bias=config.attention_bias,
-            config=config,
-            base_fan_in=base_hidden_size,
-            role="hidden_matrix",
-        )
-        self.k_proj = ScaledLinear(
-            d,
-            config.num_key_value_heads * self.head_dim,
-            bias=config.attention_bias,
-            config=config,
-            base_fan_in=base_hidden_size,
-            role="hidden_matrix",
-        )
-        self.v_proj = ScaledLinear(
-            d,
-            config.num_key_value_heads * self.head_dim,
-            bias=config.attention_bias,
-            config=config,
-            base_fan_in=base_hidden_size,
-            role="hidden_matrix",
-        )
-        self.o_proj = ScaledLinear(
-            o_fan_in,
-            d,
-            bias=config.attention_bias,
-            config=config,
-            base_fan_in=base_hidden_size,
-            role="hidden_matrix",
-        )
+        if bool(getattr(config, "proper_scaling", False)):
+            base_hidden_size = getattr(config, "base_hidden_size", d)
+            self.q_proj = ScaledLinear(
+                d,
+                config.num_attention_heads * self.head_dim,
+                bias=config.attention_bias,
+                config=config,
+                base_fan_in=base_hidden_size,
+                role="hidden_matrix",
+            )
+            self.k_proj = ScaledLinear(
+                d,
+                config.num_key_value_heads * self.head_dim,
+                bias=config.attention_bias,
+                config=config,
+                base_fan_in=base_hidden_size,
+                role="hidden_matrix",
+            )
+            self.v_proj = ScaledLinear(
+                d,
+                config.num_key_value_heads * self.head_dim,
+                bias=config.attention_bias,
+                config=config,
+                base_fan_in=base_hidden_size,
+                role="hidden_matrix",
+            )
+            self.o_proj = ScaledLinear(
+                o_fan_in,
+                d,
+                bias=config.attention_bias,
+                config=config,
+                base_fan_in=base_hidden_size,
+                role="hidden_matrix",
+            )
+        else:
+            self.q_proj = nn.Linear(d, config.num_attention_heads * self.head_dim, bias=config.attention_bias)
+            self.k_proj = nn.Linear(d, config.num_key_value_heads * self.head_dim, bias=config.attention_bias)
+            self.v_proj = nn.Linear(d, config.num_key_value_heads * self.head_dim, bias=config.attention_bias)
+            self.o_proj = nn.Linear(o_fan_in, d, bias=config.attention_bias)
 
     def forward(
         self,
@@ -534,20 +545,15 @@ class LlamaPreTrainedModel(PreTrainedModel):
 
     def _init_weights(self, module):
         sigma_base = float(getattr(self.config, "initializer_range", 0.02))
-        proper_scaling = bool(getattr(self.config, "proper_scaling", False))
 
         if isinstance(module, CompletePLMHead):
             module.weight.data.normal_(mean=0.0, std=float(module.init_std))
             if module.bias is not None:
                 module.bias.data.zero_()
         elif isinstance(module, ScaledLinear):
-            if proper_scaling:
-                module.linear.weight.data.normal_(mean=0.0, std=float(module.init_std))
-                if getattr(module, "bias", None) is not None:
-                    module.bias.data.zero_()
-            else:
-                std = sigma_base * module.width_scaling_factor
-                module.linear.weight.data.normal_(mean=0.0, std=std)
+            module.linear.weight.data.normal_(mean=0.0, std=float(module.init_std))
+            if getattr(module, "bias", None) is not None:
+                module.bias.data.zero_()
         elif isinstance(module, LlamaRMSNorm):
             module.weight.data.fill_(1.0)
         elif isinstance(module, nn.Linear):
@@ -555,14 +561,21 @@ class LlamaPreTrainedModel(PreTrainedModel):
             if module.bias is not None:
                 module.bias.data.zero_()
         elif isinstance(module, nn.Embedding):
-            if proper_scaling:
-                std = sigma_base
-            else:
-                base_hidden_size = getattr(self.config, "base_hidden_size", self.config.hidden_size)
-                std = sigma_base * base_hidden_size / module.weight.data.shape[-1]
-            module.weight.data.normal_(mean=0.0, std=std)
+            module.weight.data.normal_(mean=0.0, std=sigma_base)
             if module.padding_idx is not None:
                 module.weight.data[module.padding_idx].zero_()
+
+    def _fix_state_dict_key_on_load(self, key: str) -> tuple[str, bool]:
+        # Checkpoints saved before ScaledLinear was gated on proper_scaling
+        # nest every projection one level deeper (e.g. "q_proj.linear.weight").
+        # Strip that infix wherever the live module is now a plain nn.Linear:
+        # everywhere when proper_scaling is off, and for the lm_head (now a
+        # CompletePLMHead, keyed "lm_head.weight") when it is on.
+        if key.endswith((".linear.weight", ".linear.bias")):
+            proper_scaling = bool(getattr(self.config, "proper_scaling", False))
+            if not proper_scaling or key.startswith("lm_head."):
+                return key.replace(".linear.", "."), True
+        return PreTrainedModel._fix_state_dict_key_on_load(key)
 
 
 @auto_docstring
@@ -652,8 +665,8 @@ class ScaledLlamaForCausalLM(LlamaPreTrainedModel, GenerationMixin):
     _pp_plan = {"lm_head": (["hidden_states"], ["logits"])}
 
     def __init__(self, config):
-        # The custom lm_head (CompletePLMHead / ScaledLinear) is never tie-able,
-        # so disable weight tying regardless of proper_scaling.
+        # Keep the LM head untied in both modes: CompletePLMHead is never
+        # tie-able, and the baseline keeps a separate head for parity with it.
         config.tie_word_embeddings = False
         super().__init__(config)
         self.model = LlamaModel(config)
@@ -661,13 +674,7 @@ class ScaledLlamaForCausalLM(LlamaPreTrainedModel, GenerationMixin):
         if bool(getattr(config, "proper_scaling", False)):
             self.lm_head = CompletePLMHead(config.hidden_size, config.vocab_size, bias=False, config=config)
         else:
-            self.lm_head = ScaledLinear(
-                config.hidden_size,
-                config.vocab_size,
-                bias=False,
-                config=config,
-                base_fan_in=getattr(config, "base_hidden_size", config.hidden_size),
-            )
+            self.lm_head = nn.Linear(config.hidden_size, config.vocab_size, bias=False)
         self.config = config
         # Initialize weights and apply final processing
         self.post_init()
@@ -696,35 +703,9 @@ class ScaledLlamaForCausalLM(LlamaPreTrainedModel, GenerationMixin):
         transposed: bool = False,
         mean_resizing: bool = True,
     ) -> nn.Linear:
-        if not bool(getattr(self.config, "proper_scaling", False)):
-            if isinstance(old_lm_head, ScaledLinear):
-                if new_num_tokens is None:
-                    return old_lm_head
-
-                new_lm_head = ScaledLinear(
-                    self.config.hidden_size,
-                    new_num_tokens,
-                    bias=old_lm_head.linear.bias is not None,
-                    config=self.config,
-                    base_fan_in=getattr(self.config, "base_hidden_size", self.config.hidden_size),
-                )
-                new_lm_head.to(device=old_lm_head.linear.weight.device, dtype=old_lm_head.linear.weight.dtype)
-                self._init_weights(new_lm_head)
-
-                with torch.no_grad():
-                    if transposed:
-                        rows_to_copy = min(old_lm_head.linear.weight.shape[1], new_lm_head.linear.weight.shape[1])
-                        new_lm_head.linear.weight[:, :rows_to_copy].copy_(
-                            old_lm_head.linear.weight[:, :rows_to_copy]
-                        )
-                    else:
-                        rows_to_copy = min(old_lm_head.linear.weight.shape[0], new_lm_head.linear.weight.shape[0])
-                        new_lm_head.linear.weight[:rows_to_copy].copy_(old_lm_head.linear.weight[:rows_to_copy])
-                    if old_lm_head.linear.bias is not None and new_lm_head.linear.bias is not None:
-                        bias_rows_to_copy = min(old_lm_head.linear.bias.shape[0], new_lm_head.linear.bias.shape[0])
-                        new_lm_head.linear.bias[:bias_rows_to_copy].copy_(old_lm_head.linear.bias[:bias_rows_to_copy])
-                return new_lm_head
-
+        if not isinstance(old_lm_head, CompletePLMHead):
+            # proper_scaling=False: the lm_head is a plain nn.Linear, which the
+            # stock resize path handles.
             return super()._get_resized_lm_head(
                 old_lm_head,
                 new_num_tokens=new_num_tokens,
@@ -804,12 +785,9 @@ class ScaledLlamaForCausalLM(LlamaPreTrainedModel, GenerationMixin):
         # Only compute necessary logits, and do not upcast them to float if we are not computing the loss
         slice_indices = slice(-logits_to_keep, None) if isinstance(logits_to_keep, int) else logits_to_keep
         hidden_for_logits = hidden_states[:, slice_indices, :]
-        if bool(getattr(self.config, "proper_scaling", False)):
-            logits = self.lm_head(hidden_for_logits)
-        else:
-            base_hidden_size = getattr(self.config, "base_hidden_size", self.config.hidden_size)
-            width_scaling_factor = base_hidden_size / self.config.hidden_size
-            logits = self.lm_head(hidden_for_logits * width_scaling_factor)
+        # CompletePLMHead applies its own forward_scale when proper_scaling is
+        # on; the plain nn.Linear head needs no extra scaling.
+        logits = self.lm_head(hidden_for_logits)
 
         loss = None
         if labels is not None:

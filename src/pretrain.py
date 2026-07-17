@@ -344,9 +344,9 @@ class CompletePTrainer(Trainer):
 
 
 def configure_custom_llama_config(config, model_args: ModelArguments):
-    # proper_scaling=None means "not explicitly set"; default to True from scratch.
+    # proper_scaling=None means "not explicitly set"; default to False from scratch.
     config.proper_scaling = (
-        True if model_args.proper_scaling is None else bool(model_args.proper_scaling)
+        False if model_args.proper_scaling is None else bool(model_args.proper_scaling)
     )
     config.depth_alpha = float(model_args.depth_alpha)
     config.base_num_hidden_layers = int(model_args.base_num_hidden_layers)
@@ -594,14 +594,14 @@ def main():
     # -------------------------------------------------------------------------
     logger.info("Loading model: %s (from_pretrained=%s)", training_args.model_name_or_path, training_args.from_pretrained)
 
-    use_custom_scaling = ("llama" == training_args.model_name_or_path.lower())
+    use_custom_model = ("llama" == training_args.model_name_or_path.lower())
     attn_impl = "flash_attention_2"
-    if use_custom_scaling:
+    if use_custom_model:
         logger.info("Detected llama model — using custom LlamaForCausalLM from modeling_llama.py")
 
     if training_args.from_pretrained:
-        model_cls = ScaledLlamaForCausalLM if use_custom_scaling else AutoModelForCausalLM
-        if use_custom_scaling:
+        model_cls = ScaledLlamaForCausalLM if use_custom_model else AutoModelForCausalLM
+        if use_custom_model:
             config = AutoConfig.from_pretrained(training_args.model_name_or_path)
             config._attn_implementation = attn_impl
             # Don't use custom configs if from pretrained.
@@ -623,22 +623,23 @@ def main():
         model.config._attn_implementation = attn_impl
         config = model.config
     else:
-        config_name = "meta-llama/Llama-3.2-1B" if use_custom_scaling else training_args.model_name_or_path
+        config_name = "meta-llama/Llama-3.2-1B" if use_custom_model else training_args.model_name_or_path
         config = AutoConfig.from_pretrained(config_name)
         if training_args.num_hidden_layers > 0:
             config.num_hidden_layers = training_args.num_hidden_layers
         config._attn_implementation = attn_impl
-        if use_custom_scaling:
+        if use_custom_model:
             configure_custom_llama_config(config, model_args)
             model = ScaledLlamaForCausalLM(config)
         else:
             model = AutoModelForCausalLM.from_config(config)
 
-    if use_custom_scaling and bool(getattr(model.config, "proper_scaling", False)):
+    # if use_custom_model and bool(getattr(model.config, "proper_scaling", False)):
+    if use_custom_model:
         model.config.tie_word_embeddings = False
     model.resize_token_embeddings(len(tokenizer))
 
-    if use_custom_scaling and bool(getattr(model.config, "proper_scaling", False)):
+    if use_custom_model and bool(getattr(model.config, "proper_scaling", False)):
         assert model.config.tie_word_embeddings is False
         assert isinstance(model.lm_head, CompletePLMHead)
         expected_scale = float(getattr(model.config, "output_mult", 1.0)) * (
@@ -685,7 +686,7 @@ def main():
     # -------------------------------------------------------------------------
     # Trainer
     # -------------------------------------------------------------------------
-    use_completep = use_custom_scaling and bool(getattr(model.config, "proper_scaling", False))
+    use_completep = use_custom_model and bool(getattr(model.config, "proper_scaling", False))
     trainer_cls = CompletePTrainer if use_completep else Trainer
     trainer = trainer_cls(
         model=model,
@@ -735,13 +736,13 @@ def main():
             f"  run_name          : {training_args.run_name}",
             f"  output_dir        : {training_args.output_dir}",
             f"  model             : {training_args.model_name_or_path} "
-            f"(from_pretrained={training_args.from_pretrained}, custom_scaling={use_custom_scaling})",
+            f"(from_pretrained={training_args.from_pretrained}, custom_scaling={use_custom_model})",
             f"  architecture      : hidden={cfg.hidden_size} layers={cfg.num_hidden_layers} "
             f"heads={cfg.num_attention_heads} kv_heads={getattr(cfg, 'num_key_value_heads', cfg.num_attention_heads)} "
             f"intermediate={cfg.intermediate_size} vocab={cfg.vocab_size}",
             f"  params            : {n_params/1e6:.1f}M",
         ]
-        if use_custom_scaling:
+        if use_custom_model:
             summary_lines.append(
                 f"  completep         : proper_scaling={getattr(cfg, 'proper_scaling', False)} "
                 f"base_hidden={getattr(cfg, 'base_hidden_size', '-')} "

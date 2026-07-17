@@ -18,6 +18,7 @@ runs:
   - RUN_TAG: "pretrain_llama_9650steps_fineweb_lr1e-3_512_depth8"
     model_name_or_path: "llama"
     from_pretrained: "False"
+    proper_scaling: "True"
     data_mode: "text"
     text_column: "text"
     dataset_name: "HuggingFaceFW/fineweb-edu"
