@@ -31,7 +31,7 @@ runs:
     total_batch_size: 256
     warmup_steps: 500
     proper_scaling: "False"
-    weight_decay: 0.113989637
+    weight_decay: 0.1
     save_steps: 1000
     eval_steps: 1000
     eval_holdout_size: 1000
@@ -59,7 +59,7 @@ runs:
     total_batch_size: 256
     warmup_steps: 500
     proper_scaling: "False"
-    weight_decay: 0.056991866
+    weight_decay: 0.1
     save_steps: 1000
     eval_steps: 1000
     eval_holdout_size: 1000
