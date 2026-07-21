@@ -16,7 +16,7 @@ runs:
   # width 256, depth 4 (CompleteP defaults: proper_scaling, base_hidden_size=512)
   # ---------------------------------------------------------------------------
   # tag used to be: pretrain_llama_200k_fineweb_lr5e-4_512_depth8
-  - RUN_TAG: "pretrain_llama_baseline_fineweb_lr5e-4_512_depth8"
+  - RUN_TAG: "pretrain_llama_baseline_9650steps_fineweb_lr5e-4_512_depth8"
     model_name_or_path: "llama"
     from_pretrained: "False"
     data_mode: "text"
@@ -37,14 +37,14 @@ runs:
     eval_holdout_size: 1000
     set_hidden_size: 512
     set_num_hidden_layers: 8
-    run_name_postfix: "512_depth8_baseline_fineweb_lr5e-4"
+    run_name_postfix: "512_depth8_baseline_9650steps_fineweb_lr5e-4"
     project_name: "posttraining-baseline"
 
   # # ---------------------------------------------------------------------------
   # # width 1024, depth 8
   # # ---------------------------------------------------------------------------
   # tag used to be: pretrain_llama_200k_fineweb_lr5e-4_1024_depth8
-  - RUN_TAG: "pretrain_llama_baseline_fineweb_lr5e-4_1024_depth8"
+  - RUN_TAG: "pretrain_llama_baseline_19301steps_fineweb_lr5e-4_1024_depth8"
     model_name_or_path: "llama"
     from_pretrained: "False"
     data_mode: "text"
@@ -65,7 +65,7 @@ runs:
     eval_holdout_size: 1000
     set_hidden_size: 1024
     set_num_hidden_layers: 8
-    run_name_postfix: "1024_depth8_baseline_fineweb_lr5e-4"
+    run_name_postfix: "1024_depth8_baseline_19301steps_fineweb_lr5e-4"
     project_name: "posttraining-baseline"
 
   # ---------------------------------------------------------------------------
