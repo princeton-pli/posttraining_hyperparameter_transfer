@@ -232,15 +232,14 @@ def load_model(model_args, training_args, tokenizer):
     if training_args.from_pretrained:
         config = AutoConfig.from_pretrained(name)
         config._attn_implementation = attn_impl
-        # An explicit --proper_scaling flag is the source of truth over the
-        # value stored in the checkpoint config.
         if model_args.proper_scaling is not None:
             ckpt_value = getattr(config, "proper_scaling", None)
             if ckpt_value is not None and bool(ckpt_value) != bool(model_args.proper_scaling):
-                logger.warning(
-                    "Overriding checkpoint proper_scaling=%s with --proper_scaling=%s",
-                    ckpt_value,
-                    model_args.proper_scaling,
+                raise ValueError(
+                    f"--proper_scaling={bool(model_args.proper_scaling)} conflicts with the "
+                    f"checkpoint's proper_scaling={bool(ckpt_value)} ({name}). A checkpoint "
+                    "cannot be reinterpreted under a different parameterization; point "
+                    "model_name_or_path at a checkpoint pretrained with the matching setting."
                 )
             config.proper_scaling = bool(model_args.proper_scaling)
         if _is_scaled_llama_checkpoint(config):

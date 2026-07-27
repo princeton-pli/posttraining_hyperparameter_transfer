@@ -843,15 +843,18 @@ def main():
     model_config = AutoConfig.from_pretrained(model_path)
     model_config._attn_implementation = attn_impl
 
-    # An explicit --proper_scaling flag is the source of truth over the value
-    # stored in the checkpoint config.
+    # An explicit --proper_scaling flag must agree with the checkpoint: a
+    # parameterization flip breaks weight loading (plain vs .linear.-nested
+    # keys leave every projection randomly initialized) and reinterprets the
+    # weights under different attention/residual/lm_head scaling.
     if grpo_args.proper_scaling is not None:
         ckpt_value = getattr(model_config, "proper_scaling", None)
         if ckpt_value is not None and bool(ckpt_value) != bool(grpo_args.proper_scaling):
-            logger.warning(
-                "Overriding checkpoint proper_scaling=%s with --proper_scaling=%s",
-                ckpt_value,
-                grpo_args.proper_scaling,
+            raise ValueError(
+                f"--proper_scaling={bool(grpo_args.proper_scaling)} conflicts with the "
+                f"checkpoint's proper_scaling={bool(ckpt_value)} ({model_path}). A checkpoint "
+                "cannot be reinterpreted under a different parameterization; point "
+                "model_name_or_path at a checkpoint trained with the matching setting."
             )
         model_config.proper_scaling = bool(grpo_args.proper_scaling)
 

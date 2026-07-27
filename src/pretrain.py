@@ -594,7 +594,7 @@ def main():
     # -------------------------------------------------------------------------
     logger.info("Loading model: %s (from_pretrained=%s)", training_args.model_name_or_path, training_args.from_pretrained)
 
-    use_custom_model = ("llama" == training_args.model_name_or_path.lower())
+    use_custom_model = ("llama" == training_args.model_name_or_path.lower() or model_args.proper_scaling)
     attn_impl = "flash_attention_2"
     if use_custom_model:
         logger.info("Detected llama model — using custom LlamaForCausalLM from modeling_llama.py")
