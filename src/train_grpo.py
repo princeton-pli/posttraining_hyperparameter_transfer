@@ -17,6 +17,7 @@ from trl import GRPOTrainer, GRPOConfig
 from modeling_llama_nov20 import ScaledLlamaForCausalLM
 from components.arguments import TrainingArguments, GRPOArguments
 from components.graph_reward import make_graph_path_reward
+from components.tasks import get_task, resolve_task_name
 from pretrain import build_completep_adamw_param_groups
 
 logging.basicConfig(level=logging.INFO)
@@ -392,6 +393,25 @@ def _make_gsm8k_reward():
     return _gsm8k_reward
 
 
+def _make_task_reward(task):
+    """Reward 1.0 iff the completion's answer matches the gold solution,
+    scored by a components.tasks Task (the same extraction/normalization the
+    SFT generation eval and eval_math.py use). The gold `solution` column is
+    the task's raw target (e.g. WikiSQL's human-readable SQL); the predicted
+    answer is extracted from the completion via task.extract_answer.
+    """
+
+    def _task_reward(completions, solution, **kwargs):
+        rewards = []
+        for gold, comp in zip(solution, completions):
+            pred = task.extract_answer(_completion_to_text(comp))
+            rewards.append(1.0 if task.is_correct(pred, gold) else 0.0)
+        return rewards
+
+    _task_reward.__name__ = f"{task.name}_task_reward"
+    return _task_reward
+
+
 # ProsQA-style gold answers look like "Noah is a nofotupus." — subject phrase,
 # then "is a" / "is an", then a single made-up word.
 _GRAPH_GOLD_RE = re.compile(
@@ -481,10 +501,13 @@ def _make_graph_reward(marker: str):
     return _graph_reward
 
 
-def _resolve_reward_mode(reward_mode: str, dataset_id: str | None) -> str:
-    """Resolve 'auto' to a concrete reward mode based on the dataset identifier."""
+def _resolve_reward_mode(reward_mode: str, dataset_id: str | None,
+                         task_name: str | None = None) -> str:
+    """Resolve 'auto' to a concrete reward mode based on the task / dataset."""
     if reward_mode != "auto":
         return reward_mode
+    if task_name == "wikisql":
+        return "wikisql"
     name = (dataset_id or "").lower()
     if "gsm8k" in name:
         return "gsm8k"
@@ -499,10 +522,25 @@ def _resolve_reward_mode(reward_mode: str, dataset_id: str | None) -> str:
 
 def _prepare_split(raw, prompt_col, solution_col, steps_col, sep, prompt_template,
                    is_chat, tokenizer, filter_missing, filter_length,
-                   max_prompt_length, num_proc, label="train"):
-    """Format and filter one dataset split (train or eval)."""
+                   max_prompt_length, num_proc, task=None, label="train"):
+    """Format and filter one dataset split (train or eval).
+
+    When ``task`` (a components.tasks Task, e.g. WikiSQL) is given, the prompt
+    and solution come from the task's builders — the rollout prompt is the same
+    prefix the task's SFT stage trains on (task.render_prompt(build_prompt)),
+    and the solution is the raw task target scored by the task reward. The
+    column / sep / template arguments are ignored in that mode. Without a task,
+    the legacy math/graph formatting below is used unchanged.
+    """
 
     def _format_for_grpo(example):
+        if task is not None:
+            content = task.build_prompt(example)
+            if is_chat:
+                prompt = [{"role": "user", "content": content}]
+            else:
+                prompt = task.render_prompt(content)
+            return {"prompt": prompt, "solution": task.build_target(example)}
         if prompt_template:
             formatted_prompt = prompt_template.replace("{problem}", example[prompt_col])
             if is_chat:
@@ -647,7 +685,8 @@ def _save_prepared_cache(dataset, cache_path: str, metadata: dict, label: str) -
         json.dump(metadata, f, indent=2, sort_keys=True)
 
 
-def prepare_grpo_datasets(training_args, grpo_args, prompt_template, is_chat, tokenizer):
+def prepare_grpo_datasets(training_args, grpo_args, prompt_template, is_chat,
+                          tokenizer, task=None):
     num_proc = training_args.num_proc or None
     sep = training_args.question_answer_sep
     steps_col = training_args.steps_column
@@ -662,6 +701,10 @@ def prepare_grpo_datasets(training_args, grpo_args, prompt_template, is_chat, to
         "filter_length": grpo_args.filter_prompt_length,
         "max_prompt_length": grpo_args.max_prompt_length,
     }
+    # Only stamp the task into the metadata when one is active, so existing
+    # (task-less) prepared caches for math/graph runs stay valid.
+    if task is not None:
+        cache_metadata["task"] = task.name
 
     shared_kwargs = dict(
         prompt_col=grpo_args.prompt_column,
@@ -675,6 +718,7 @@ def prepare_grpo_datasets(training_args, grpo_args, prompt_template, is_chat, to
         filter_length=grpo_args.filter_prompt_length,
         max_prompt_length=grpo_args.max_prompt_length,
         num_proc=num_proc,
+        task=task,
     )
 
     # ---- Train ----
@@ -819,6 +863,19 @@ def main():
         logger.info(f"Using default template: {DEFAULT_PROMPT}")
 
     # -------------------------------------------------------------------------
+    # Task (see components/tasks). Math/graph GRPO keeps the legacy column/sep
+    # formatting and rewards below; non-math tasks (wikisql) route prompt
+    # building and reward scoring through the shared Task, so GRPO rollouts see
+    # the same prompt prefix as SFT and are scored identically to the eval
+    # scripts. --task 'auto' derives the task from the dataset id.
+    # -------------------------------------------------------------------------
+    dataset_id = training_args.dataset_path or training_args.dataset_name
+    task_name = resolve_task_name(getattr(training_args, "task", "auto"), dataset_id)
+    grpo_task = get_task(task_name) if task_name == "wikisql" else None
+    if grpo_task is not None:
+        logger.info("Task-based GRPO formatting/reward: %s", grpo_task.name)
+
+    # -------------------------------------------------------------------------
     # Datasets (load + format + filter, with optional Arrow caching)
     # -------------------------------------------------------------------------
     sep = training_args.question_answer_sep
@@ -828,6 +885,7 @@ def main():
         prompt_template=prompt_template,
         is_chat=is_chat,
         tokenizer=tokenizer,
+        task=grpo_task,
     )
 
     # -------------------------------------------------------------------------
@@ -969,23 +1027,26 @@ def main():
     # -------------------------------------------------------------------------
     # Trainer
     # -------------------------------------------------------------------------
-    # Reward mode is dataset-specific:
+    # Reward mode is task/dataset-specific:
     #   - 'boxed'  : extract \boxed{...} from completion + gold (NuminaMath/MATH)
     #   - 'gsm8k'  : numerical answer match — pred extracted after ####/###,
     #                gold after the marker or, if absent, the bare answer column
     #                (openai/gsm8k and zen-E/GSM8k-Aug)
+    #   - 'wikisql': exact match on normalized SQL, scored by the shared
+    #                WikiSQLTask (same scoring as the SFT / eval pipeline)
     #   - 'marker' : extract text after the last `sep` from both, then compare
     #                (case-insensitive, whitespace-normalized). Works for both
     #                with-steps and answer-only SFT-prepared data, and for
     #                plain-string or chat completions alike.
-    dataset_id = training_args.dataset_path or training_args.dataset_name
-    reward_mode = _resolve_reward_mode(grpo_args.reward_mode, dataset_id)
-    logger.info("Reward mode: %s (requested=%s, dataset=%s)",
-                reward_mode, grpo_args.reward_mode, dataset_id)
+    reward_mode = _resolve_reward_mode(grpo_args.reward_mode, dataset_id, task_name)
+    logger.info("Reward mode: %s (requested=%s, task=%s, dataset=%s)",
+                reward_mode, grpo_args.reward_mode, task_name, dataset_id)
     if reward_mode == "boxed":
         reward_func = _make_boxed_reward()
     elif reward_mode == "gsm8k":
         reward_func = _make_gsm8k_reward()
+    elif reward_mode == "wikisql":
+        reward_func = _make_task_reward(grpo_task or get_task("wikisql"))
     elif reward_mode == "graph":
         reward_func = _make_graph_reward(sep)
     elif reward_mode == "graph_path":
@@ -997,8 +1058,8 @@ def main():
         )
     else:
         raise ValueError(
-            f"Unknown reward_mode={grpo_args.reward_mode!r}. "
-            "Expected one of: 'auto', 'marker', 'boxed', 'gsm8k', 'graph', 'graph_path'."
+            f"Unknown reward_mode={grpo_args.reward_mode!r}. Expected one of: "
+            "'auto', 'marker', 'boxed', 'gsm8k', 'wikisql', 'graph', 'graph_path'."
         )
 
     if grpo_args.log_samples_every > 0:

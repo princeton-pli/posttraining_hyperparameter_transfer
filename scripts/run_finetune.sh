@@ -66,11 +66,17 @@ set_num_attention_heads=${set_num_attention_heads:-""}
 # DATASET
 # ============================================================================
 
-# dataset_name selects the data AND (via eval_answer_style=auto) the eval
-# answer-extraction style:
-#   *gsm8k*           -> question/answer, '####' extraction
-#   *numina* / *math* -> problem/solution, '\boxed{}' extraction
+# dataset_name selects the data AND (via task=auto / eval_answer_style=auto)
+# the task + eval answer-extraction style:
+#   *gsm8k*           -> math task, question/answer, '####' extraction
+#   *numina* / *math* -> math task, problem/solution, '\boxed{}' extraction
+#   *wikisql*         -> wikisql task (text-to-SQL, exact-match SQL accuracy)
 dataset_name=${dataset_name:-"openai/gsm8k"}
+
+# Task flag forwarded to src/finetune.py (see src/components/tasks).
+# "auto" derives the task from dataset_name; the wikisql case below sets it
+# explicitly since WikiSQL loads from local dataset_path splits.
+task=${task:-""}
 
 # Auto-apply dataset-specific defaults (case-insensitive). Only fills values the
 # caller hasn't set; explicit overrides win.
@@ -107,11 +113,25 @@ case "${dataset_name_lc}" in
         : "${eval_split:=test}"
         : "${dataset_config:=main}"
         ;;
+    *wikisql*)
+        # WikiSQL (Salesforce/wikisql): the hub repo is script-based and cannot
+        # be loaded with datasets>=3, so train/eval come from local splits made
+        # by `python scripts/prepare_wikisql.py --out_dir data/wikisql`.
+        : "${task:=wikisql}"
+        : "${dataset_path:=data/wikisql/train}"
+        : "${eval_dataset_path:=data/wikisql/validation}"
+        : "${max_seq_length:=512}"
+        : "${max_new_tokens:=128}"
+        : "${dataset_split:=train}"
+        : "${eval_split:=validation}"
+        dataset_config=""
+        ;;
 esac
 
+task=${task:-"auto"}
 dataset_path=${dataset_path:-""}
 eval_dataset_path=${eval_dataset_path:-""}
-dataset_config=${dataset_config:-"main"}   # NOTE: `-` (not `:-`) preserves empty string
+dataset_config=${dataset_config-"main"}   # NOTE: `-` (not `:-`) preserves empty string
 dataset_split=${dataset_split:-"train"}
 eval_split=${eval_split:-"test"}
 question_column=${question_column:-"question"}
@@ -205,10 +225,11 @@ fi
 # ============================================================================
 
 echo "============================================================================"
-echo "[INFO] Math SFT Finetuning (CompleteP scaling)"
+echo "[INFO] SFT Finetuning (CompleteP scaling)"
 echo "============================================================================"
 echo "[INFO] Run name:           $run_name"
 echo "[INFO] Model:              $model_name_or_path (from_pretrained=$from_pretrained)"
+echo "[INFO] Task:               $task"
 echo "[INFO] Dataset:            ${dataset_path:-${dataset_name}}${dataset_config:+ (${dataset_config})}"
 echo "[INFO] Columns:            q=$question_column  a=$answer_column${steps_column:+  steps=$steps_column}"
 echo "[INFO] Eval answer style:  $eval_answer_style"
@@ -227,6 +248,7 @@ ${PYTHON} -m torch.distributed.run \
     src/finetune.py \
     --model_name_or_path ${model_name_or_path} \
     --from_pretrained ${from_pretrained} \
+    --task ${task} \
     --dataset_split ${dataset_split} \
     --eval_split ${eval_split} \
     --question_column ${question_column} \

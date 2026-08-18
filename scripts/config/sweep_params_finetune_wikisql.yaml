@@ -1,0 +1,71 @@
+# WikiSQL (Salesforce/wikisql) text-to-SQL SFT Finetuning Sweep
+#
+# Prerequisite (one-time, on a node with internet access):
+#   python scripts/prepare_wikisql.py --out_dir data/wikisql
+# This materializes data/wikisql/{train,validation,test} — the hub repo is
+# script-based and cannot be loaded directly with datasets>=3.
+#
+# task: wikisql selects the text-to-SQL prompt (table schema + question -> SQL)
+# and exact-match SQL accuracy for the generation eval (see
+# src/components/tasks/wikisql_task.py). run_finetune.sh auto-fills the
+# dataset_path / eval_dataset_path / seq-length defaults from dataset_name.
+#
+# Usage:
+#   SWEEP_PARAMS_YAML=scripts/config/sweep_params_finetune_wikisql.yaml ./scripts/submit_finetune.sh
+
+runs:
+
+  # ===========================================================================
+  # WikiSQL — finetune a properly-scaled pretrained checkpoint
+  # ===========================================================================
+  - RUN_TAG: "finetune_llama_wikisql_512_depth8_lr3e-4"
+    model_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+    from_pretrained: "True"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_tokenized"
+    eval_tokenized_cache: "data/wikisql/validation_tokenized"
+    max_seq_length: 512
+    max_new_tokens: 128
+    learning_rate: 3e-4
+    max_steps: 3000
+    per_device_train_batch_size: 32
+    total_batch_size: 256
+    warmup_steps: 200
+    weight_decay: 0.01
+    eval_steps: 500
+    save_steps: 1000
+    max_eval_samples: 1000
+    run_name_postfix: "512_depth8"
+    project_name: "posttraining-finetune-wikisql"
+
+  # ===========================================================================
+  # WikiSQL — from scratch, properly scaled (width 512 / depth 8)
+  # ===========================================================================
+  # - RUN_TAG: "finetune_llama_wikisql_scratch_512_depth8_lr1e-3"
+  #   model_name_or_path: "llama"
+  #   from_pretrained: "False"
+  #   task: "wikisql"
+  #   dataset_name: "Salesforce/wikisql"
+  #   dataset_path: "data/wikisql/train"
+  #   eval_dataset_path: "data/wikisql/validation"
+  #   train_tokenized_cache: "data/wikisql/train_tokenized"
+  #   eval_tokenized_cache: "data/wikisql/validation_tokenized"
+  #   set_hidden_size: 512
+  #   set_num_hidden_layers: 8
+  #   max_seq_length: 512
+  #   max_new_tokens: 128
+  #   learning_rate: 1e-3
+  #   max_steps: 3000
+  #   per_device_train_batch_size: 32
+  #   total_batch_size: 256
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   eval_steps: 500
+  #   save_steps: 1000
+  #   max_eval_samples: 1000
+  #   run_name_postfix: "scratch_512_depth8"
+  #   project_name: "posttraining-finetune-wikisql"

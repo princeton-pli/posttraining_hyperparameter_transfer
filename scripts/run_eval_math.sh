@@ -35,10 +35,15 @@ checkpoint_path=${checkpoint_path:-""}
 
 dataset_name=${dataset_name:-"openai/gsm8k"}
 
+# Task forwarded to src/eval_math.py (see src/components/tasks); "auto"
+# derives it from dataset_name.
+task=${task:-""}
+
 # Dataset-specific defaults (case-insensitive on dataset_name), mirroring
 # run_finetune.sh / run_grpo.sh. Only sets vars the caller hasn't set.
 #   *numina* / *math* -> problem/solution, config "default", '\boxed{}' extraction
 #   *gsm8k*           -> question/answer,  config "main",    '####'     extraction
+#   *wikisql*         -> wikisql task, local split from scripts/prepare_wikisql.py
 dataset_name_lc=$(echo "${dataset_name}" | tr '[:upper:]' '[:lower:]')
 case "${dataset_name_lc}" in
     *numina*|*math*)
@@ -55,9 +60,18 @@ case "${dataset_name_lc}" in
         : "${answer_column:=answer}"
         : "${max_new_tokens:=512}"
         ;;
+    *wikisql*)
+        : "${task:=wikisql}"
+        : "${dataset_path:=data/wikisql/test}"
+        : "${eval_split:=test}"
+        : "${max_new_tokens:=128}"
+        dataset_config=""
+        ;;
 esac
 
-dataset_config=${dataset_config:-"main"}     # NOTE: `-` (not `:-`) preserves empty string
+task=${task:-"auto"}
+dataset_path=${dataset_path:-""}
+dataset_config=${dataset_config-"main"}     # NOTE: `-` (not `:-`) preserves empty string
 eval_split=${eval_split:-"test"}
 prompt_column=${prompt_column:-"question"}
 answer_column=${answer_column:-"answer"}
@@ -91,10 +105,11 @@ if [ -z "$checkpoint_path" ]; then
 fi
 
 echo "============================================================================"
-echo "[INFO] Math (GSM-8K / NuminaMath) Evaluation"
+echo "[INFO] Task Evaluation (math: GSM-8K / NuminaMath; text-to-SQL: WikiSQL)"
 echo "============================================================================"
 echo "[INFO] Checkpoint:       $checkpoint_path"
-echo "[INFO] Dataset:          $dataset_name (config=$dataset_config, split=$eval_split)"
+echo "[INFO] Task:             $task"
+echo "[INFO] Dataset:          ${dataset_path:-${dataset_name}} (config=$dataset_config, split=$eval_split)"
 echo "[INFO] Columns:          prompt=$prompt_column, answer=$answer_column"
 echo "[INFO] Answer style:     $eval_answer_style"
 echo "[INFO] Mode:             $([ "$greedy" = "1" ] && echo greedy-accuracy || echo "pass@k (k=$k, n=$n_samples, T=$temperature)")"
@@ -107,6 +122,7 @@ echo "==========================================================================
 # ============================================================================
 
 CMD="${PYTHON} src/eval_math.py --checkpoint_path ${checkpoint_path}"
+CMD="${CMD} --task ${task}"
 CMD="${CMD} --dataset_name ${dataset_name} --eval_split ${eval_split}"
 CMD="${CMD} --prompt_column ${prompt_column} --answer_column ${answer_column}"
 CMD="${CMD} --eval_answer_style ${eval_answer_style}"
@@ -116,6 +132,7 @@ CMD="${CMD} --eval_holdout_size ${eval_holdout_size} --split_seed ${split_seed}"
 CMD="${CMD} --device ${device} --attn_implementation ${attn_implementation}"
 
 [ "${greedy}" = "1" ]            && CMD="${CMD} --greedy"
+[ -n "${dataset_path}" ]         && CMD="${CMD} --dataset_path ${dataset_path}"
 [ -n "${dataset_config}" ]       && CMD="${CMD} --dataset_config ${dataset_config}"
 [ -n "${max_eval_samples}" ]     && CMD="${CMD} --max_eval_samples ${max_eval_samples}"
 [ -n "${use_chat_template}" ]    && CMD="${CMD} --use_chat_template"

@@ -53,12 +53,18 @@ tokenizer_name_or_path=${tokenizer_name_or_path:-"${model_name_or_path}"}
 dataset_path=${dataset_path:-""}
 dataset_name=${dataset_name:-"AI-MO/NuminaMath-CoT"}
 
+# Task flag forwarded to src/train_grpo.py (see src/components/tasks). "auto"
+# derives the task from the dataset name/path; math/graph runs keep the legacy
+# column/sep formatting, wikisql routes prompts + rewards through the Task.
+task=${task:-""}
+
 # Auto-apply dataset-specific column / config defaults for hub math datasets
 # (case-insensitive). Only fills values the caller hasn't already set; explicit
 # overrides win. Skipped when dataset_path is set (e.g. local graph data), since
 # the case keys on the hub dataset_name only.
 #   *numina* / *math* -> problem/solution, config "default", '\boxed{}' reward
 #   *gsm8k*           -> question/answer,  config "main",    '####'     reward
+#   *wikisql*         -> wikisql task, local splits from scripts/prepare_wikisql.py
 if [ -z "${dataset_path}" ]; then
   dataset_name_lc=$(echo "${dataset_name}" | tr '[:upper:]' '[:lower:]')
   case "${dataset_name_lc}" in
@@ -72,8 +78,16 @@ if [ -z "${dataset_path}" ]; then
         : "${solution_column:=answer}"
         : "${dataset_config:=main}"
         ;;
+    *wikisql*)
+        : "${task:=wikisql}"
+        : "${dataset_path:=data/wikisql/train}"
+        : "${eval_dataset_path:=data/wikisql/validation}"
+        : "${max_prompt_length:=256}"
+        : "${max_completion_length:=128}"
+        ;;
   esac
 fi
+task=${task:-"auto"}
 
 dataset_config=${dataset_config:-""}
 dataset_split=${dataset_split:-"train"}
@@ -197,6 +211,7 @@ echo "[INFO] GRPO Training"
 echo "============================================================================"
 echo "[INFO] Run name:             $run_name"
 echo "[INFO] Model:                $model_name_or_path"
+echo "[INFO] Task:                 $task"
 echo "[INFO] Dataset:              ${dataset_path:-${dataset_name}}"
 echo "[INFO] Learning rate:        $learning_rate"
 echo "[INFO] Max steps:            $max_steps"
@@ -218,6 +233,7 @@ ${PYTHON} -m torch.distributed.run \
     --master_port=${master_port} \
     src/train_grpo.py \
     --model_name_or_path ${model_name_or_path} \
+    --task ${task} \
     --dataset_name ${dataset_name} \
     --dataset_split ${dataset_split} \
     --prompt_column ${prompt_column} \

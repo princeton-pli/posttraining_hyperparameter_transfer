@@ -1,5 +1,5 @@
 """
-Supervised finetuning (SFT) on math reasoning data with proper (CompleteP) scaling.
+Supervised finetuning (SFT) with proper (CompleteP) scaling.
 
 Adapts the GSM-8K finetuning pipeline to the posttraining repo's properly-scaled
 Llama (see src/pretrain.py): the model is built / loaded with the same CompleteP
@@ -11,11 +11,16 @@ depth-scaling stay consistent with pretraining. Finetune either:
   - a standard HF checkpoint (from_pretrained=True, vanilla Trainer), or
   - from scratch with model_name_or_path="llama" (from_pretrained=False).
 
-Supports multiple math data types via dataset_name + column config:
-  - GSM-8K  (openai/gsm8k):        question / answer, '####' answer extraction
-  - NuminaMath (AI-MO/NuminaMath-*): problem / solution, '\\boxed{}' extraction
+The ``--task`` flag selects dataset-specific prompt building and eval scoring
+(see src/components/tasks; 'auto' derives the task from dataset_name):
+  - gsm8k / math / numina : math reasoning SFT
+      - GSM-8K  (openai/gsm8k):          question / answer, '####' extraction
+      - NuminaMath (AI-MO/NuminaMath-*): problem / solution, '\\boxed{}' extraction
+  - wikisql               : text-to-SQL on WikiSQL (Salesforce/wikisql;
+      materialize splits first with scripts/prepare_wikisql.py and point
+      dataset_path / eval_dataset_path at them)
 
-The prompt is masked from the loss (loss only on the answer/solution), and a
+The prompt is masked from the loss (loss only on the target completion), and a
 generation-based exact-match accuracy is reported at each eval step.
 """
 
@@ -34,18 +39,14 @@ from transformers import (
 )
 
 from components.arguments import ModelArguments, TrainingArguments
+from components.tasks import get_task
 from modeling_llama_nov20 import CompletePLMHead, ScaledLlamaForCausalLM
 from pretrain import (
     CompletePTrainer,
     configure_custom_llama_config,
     convert_lm_head_to_completep,
 )
-from eval_math import (
-    GenerationEvalCallback,
-    encode_prompt,
-    format_prompt_text,
-    select_extractor,
-)
+from eval_math import GenerationEvalCallback
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -91,32 +92,27 @@ class SFTCollator:
 # Dataset preparation
 # =============================================================================
 
-def _format_example(question, answer, tokenizer, use_chat_template, steps=None):
+def _format_example(prompt, target, tokenizer, use_chat_template, render_fn):
     """Tokenize one example into (input_ids, labels) with the prompt masked.
 
-    The prompt prefix matches eval_math.encode_prompt so train- and eval-time
-    prompts are identical.
-
-    When ``steps`` is given (steps_column mode, e.g. GSM8k-Aug's ``cot``), the
-    completion becomes ``<steps> #### <answer>`` so the reasoning steps lead up
-    to a '####'-marked final answer (matching the GSM-8K eval extractor). Loss
-    falls on the steps + answer; the question prompt stays masked.
+    ``prompt`` / ``target`` come from the task (task.build_prompt /
+    task.build_target); ``render_fn`` (task.render_prompt) produces the exact
+    plain-text prefix also used by eval_math.encode_prompt, so train- and
+    eval-time prompts are identical.
     """
-    if steps is not None:
-        answer = f"{steps} #### {answer}"
     if use_chat_template and getattr(tokenizer, "chat_template", None):
         full_ids = tokenizer.apply_chat_template(
-            [{"role": "user", "content": question},
-             {"role": "assistant", "content": answer}],
+            [{"role": "user", "content": prompt},
+             {"role": "assistant", "content": target}],
             tokenize=True,
         )
         prefix_len = len(tokenizer.apply_chat_template(
-            [{"role": "user", "content": question}],
+            [{"role": "user", "content": prompt}],
             tokenize=True, add_generation_prompt=True,
         ))
     else:
-        prompt_text = format_prompt_text(question)
-        full_text = f"{prompt_text} {answer}{tokenizer.eos_token}"
+        prompt_text = render_fn(prompt)
+        full_text = f"{prompt_text} {target}{tokenizer.eos_token}"
         prefix_len = len(tokenizer.encode(prompt_text, add_special_tokens=False))
         full_ids = tokenizer.encode(full_text, add_special_tokens=False)
 
@@ -131,23 +127,24 @@ def _load_hub_split(data_args, split):
     return load_dataset(data_args.dataset_name, split=split, **kwargs)
 
 
-def prepare_datasets(data_args, tokenizer):
-    """Load + tokenize math SFT data, returning (train_tok, eval_tok, raw_eval).
+def prepare_datasets(data_args, tokenizer, task):
+    """Load + tokenize SFT data for ``task``, returning (train_tok, eval_tok, raw_eval).
 
     raw_eval (untokenized) is fed to the generation-eval callback. The train
     cache holds the full tokenized train split; any eval holdout is carved
     AFTER loading so toggling/resizing the holdout never invalidates the cache.
     """
     num_proc = data_args.num_proc or min(os.cpu_count() or 1, 8)
-    q_col, a_col = data_args.question_column, data_args.answer_column
-    steps_col = data_args.steps_column
     use_chat = data_args.use_chat_template
 
     def tokenize_fn(examples):
         ids_out, labels_out = [], []
-        steps_list = examples[steps_col] if steps_col else [None] * len(examples[q_col])
-        for q, s, a in zip(examples[q_col], steps_list, examples[a_col]):
-            ids, labels = _format_example(q, a, tokenizer, use_chat, steps=s)
+        columns = list(examples.keys())
+        for i in range(len(examples[columns[0]])):
+            ex = {col: examples[col][i] for col in columns}
+            ids, labels = _format_example(
+                task.build_prompt(ex), task.build_target(ex),
+                tokenizer, use_chat, task.render_prompt)
             ids_out.append(ids)
             labels_out.append(labels)
         return {"input_ids": ids_out, "labels": labels_out}
@@ -312,8 +309,18 @@ def main():
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    # ---- Data ----
-    train_dataset, eval_dataset, raw_eval = prepare_datasets(training_args, tokenizer)
+    # ---- Task + Data ----
+    task = get_task(
+        training_args.task,
+        dataset_name=training_args.dataset_name,
+        question_column=training_args.question_column,
+        answer_column=training_args.answer_column,
+        steps_column=training_args.steps_column,
+        eval_answer_style=training_args.eval_answer_style,
+    )
+    logger.info("Task: %s (answer_style=%s)", task.name,
+                getattr(task, "answer_style", "-"))
+    train_dataset, eval_dataset, raw_eval = prepare_datasets(training_args, tokenizer, task)
     collator = SFTCollator(tokenizer, max_seq_len=training_args.max_seq_length)
     training_args.remove_unused_columns = False
 
@@ -340,20 +347,16 @@ def main():
         processing_class=tokenizer,
     )
 
-    # ---- Generation eval callback (answer extraction picked per dataset) ----
-    extract_fn, normalize_fn, style = select_extractor(
-        training_args.eval_answer_style, training_args.dataset_name)
-    logger.info("[Generation Eval] answer style=%s (dataset=%s)",
-                style, training_args.dataset_name)
+    # ---- Generation eval callback (prompting + scoring provided by the task) ----
+    logger.info("[Generation Eval] task=%s answer_style=%s (dataset=%s)",
+                task.name, getattr(task, "answer_style", "-"),
+                training_args.dataset_name or training_args.dataset_path)
     trainer.add_callback(GenerationEvalCallback(
         trainer=trainer,
         tokenizer=tokenizer,
         eval_dataset=raw_eval,
-        question_column=training_args.question_column,
-        answer_column=training_args.answer_column,
+        task=task,
         use_chat_template=training_args.use_chat_template,
-        extract_fn=extract_fn,
-        normalize_fn=normalize_fn,
         max_new_tokens=training_args.max_new_tokens,
         gen_batch_size=training_args.per_device_eval_batch_size,
         max_eval_samples=training_args.max_eval_samples,
@@ -392,6 +395,8 @@ def main():
              f"base_layers={getattr(cfg, 'base_num_hidden_layers', '-')} "
              f"depth_alpha={getattr(cfg, 'depth_alpha', '-')} "
              f"output_mult={getattr(cfg, 'output_mult', '-')}") if use_custom_scaling else "",
+            f"  task          : {task.name} "
+            f"(answer_style={getattr(task, 'answer_style', '-')})",
             f"  dataset       : {training_args.dataset_name or training_args.dataset_path} "
             f"(config={training_args.dataset_config}) q={training_args.question_column} "
             f"a={training_args.answer_column} chat_template={training_args.use_chat_template}",

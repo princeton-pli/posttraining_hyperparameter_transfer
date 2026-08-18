@@ -1,11 +1,16 @@
 """
-Math finetuning evaluation utilities: answer extraction and a generation-based
+Finetuning evaluation utilities: answer extraction and a generation-based
 exact-match eval callback.
 
 Consolidates the GSM-8K ('####'/'###' numerical markers) and MATH/NuminaMath
 ('\\boxed{...}') answer-extraction styles used by finetune.py. The extraction
 style is selected per dataset (see ``select_extractor``) so the same finetuning
 script can train and evaluate on GSM-8K or NuminaMath-style data.
+
+Task-specific prompt building and scoring beyond math (e.g. WikiSQL
+text-to-SQL) live in components/tasks; both the training-time
+``GenerationEvalCallback`` and the standalone ``evaluate_task`` engine are
+task-driven, so any registered task evaluates through the same code path.
 
 Prompt formatting (``format_prompt_text`` / ``encode_prompt``) is shared between
 training tokenization and generation eval so the prompt prefix seen at train
@@ -42,18 +47,23 @@ def format_prompt_text(question: str) -> str:
     return f"Question: {question}\nAnswer:"
 
 
-def encode_prompt(tokenizer, question: str, use_chat_template: bool) -> list:
+def encode_prompt(tokenizer, question: str, use_chat_template: bool,
+                  render_fn=None) -> list:
     """Encode a single question into prompt token ids for generation.
 
     Mirrors the prefix used during training tokenization (see
-    ``finetune.format_example``) so the model sees a consistent prompt.
+    ``finetune._format_example``) so the model sees a consistent prompt.
+    ``render_fn`` maps the prompt content to the plain-text prefix; it defaults
+    to ``format_prompt_text`` (tasks pass their own, e.g. WikiSQL's `SQL:`
+    marker).
     """
     if use_chat_template and getattr(tokenizer, "chat_template", None):
         messages = [{"role": "user", "content": question}]
         return tokenizer.apply_chat_template(
             messages, tokenize=True, add_generation_prompt=True,
         )
-    return tokenizer.encode(format_prompt_text(question), add_special_tokens=False)
+    render_fn = render_fn or format_prompt_text
+    return tokenizer.encode(render_fn(question), add_special_tokens=False)
 
 
 # =============================================================================
@@ -153,22 +163,19 @@ def select_extractor(style: str, dataset_name: Optional[str]):
 class GenerationEvalCallback(TrainerCallback):
     """Run greedy generation-based exact-match eval at each eval step.
 
-    Encodes each question with the same prompt prefix used at training time,
-    generates a completion, extracts the predicted answer, and compares it to
-    the gold answer extracted from ``answer_column``.
+    Encodes each example with the task's prompt (same prefix used at training
+    time), generates a completion, extracts the predicted answer via the task,
+    and compares it to the task's gold answer.
     """
 
-    def __init__(self, trainer, tokenizer, eval_dataset, *, question_column,
-                 answer_column, use_chat_template, extract_fn, normalize_fn,
-                 max_new_tokens=256, gen_batch_size=8, max_eval_samples=-1):
+    def __init__(self, trainer, tokenizer, eval_dataset, *, task,
+                 use_chat_template, max_new_tokens=256, gen_batch_size=8,
+                 max_eval_samples=-1):
         self.trainer = trainer
         self.tokenizer = tokenizer
         self.eval_dataset = eval_dataset
-        self.question_column = question_column
-        self.answer_column = answer_column
+        self.task = task
         self.use_chat_template = use_chat_template
-        self.extract_fn = extract_fn
-        self.normalize_fn = normalize_fn
         self.max_new_tokens = max_new_tokens
         self.gen_batch_size = gen_batch_size
         self.max_eval_samples = max_eval_samples
@@ -204,12 +211,12 @@ class GenerationEvalCallback(TrainerCallback):
             pad_id = self.tokenizer.unk_token_id if self.tokenizer.unk_token_id is not None else 0
         eos_id = self.tokenizer.eos_token_id
 
-        all_prompt_ids, all_gold, all_questions = [], [], []
+        all_prompt_ids, all_gold = [], []
         for ex in dataset:
-            question = ex[self.question_column]
-            all_questions.append(question)
-            all_gold.append(self.extract_fn(ex[self.answer_column]))
-            all_prompt_ids.append(encode_prompt(self.tokenizer, question, self.use_chat_template))
+            all_gold.append(self.task.gold_answer(ex))
+            all_prompt_ids.append(encode_prompt(
+                self.tokenizer, self.task.build_prompt(ex),
+                self.use_chat_template, self.task.render_prompt))
 
         all_pred = []
         for start in range(0, len(all_prompt_ids), self.gen_batch_size):
@@ -230,15 +237,12 @@ class GenerationEvalCallback(TrainerCallback):
                     gen_tokens = gen_tokens[: gen_tokens.index(eos_id)]
                 gen_tokens = [t for t in gen_tokens if t != pad_id and t != 0]
                 generated = self.tokenizer.decode(gen_tokens, skip_special_tokens=True)
-                all_pred.append(self.extract_fn(generated))
+                all_pred.append(self.task.extract_answer(generated))
 
         correct, total, examples = 0, 0, []
         for i in range(len(all_gold)):
             gold, pred = all_gold[i], all_pred[i]
-            is_correct = (
-                gold is not None and pred is not None
-                and self.normalize_fn(pred) == self.normalize_fn(gold)
-            )
+            is_correct = self.task.is_correct(pred, gold)
             correct += int(is_correct)
             total += 1
             if len(examples) < 3:
@@ -338,11 +342,13 @@ def _decode_generated(output_ids, prompt_len, eos_id, pad_id):
     return [t for t in tokens if t != pad_id and t != 0]
 
 
-def evaluate_math(
+def evaluate_task(
     checkpoint_path: str,
     *,
+    task: str = "auto",
     dataset_name: str = "openai/gsm8k",
     dataset_config: Optional[str] = "main",
+    dataset_path: Optional[str] = None,
     eval_split: str = "test",
     prompt_column: str = "question",
     answer_column: str = "answer",
@@ -362,7 +368,7 @@ def evaluate_math(
     device: str = "cuda",
     attn_implementation: str = "flash_attention_2",
 ):
-    """Evaluate a checkpoint on GSM-8K- or NuminaMath-style math data.
+    """Evaluate a checkpoint on a registered SFT task (math or WikiSQL data).
 
     Two modes:
       - greedy=True (default): single greedy completion per problem, reports
@@ -370,16 +376,29 @@ def evaluate_math(
       - greedy=False: sample ``n_samples`` completions at ``temperature`` and
         report pass@k for each k in ``k_values``.
 
-    Answer extraction is chosen by ``eval_answer_style`` (auto picks '\\boxed{}'
-    for NuminaMath/MATH, '####' otherwise). The prompt prefix matches the SFT /
-    training format (Question:/Answer: or the tokenizer's chat template).
+    ``task`` selects prompt building and answer scoring (see components/tasks);
+    'auto' derives it from ``dataset_name`` (wikisql vs. math). For math tasks,
+    answer extraction is further chosen by ``eval_answer_style`` (auto picks
+    '\\boxed{}' for NuminaMath/MATH, '####' otherwise). The prompt prefix
+    matches the SFT / training format. ``dataset_path`` (a save_to_disk dir or
+    a JSONL file, e.g. data/wikisql/test) takes precedence over
+    ``dataset_name`` — required for WikiSQL, whose hub repo is script-based
+    (see scripts/prepare_wikisql.py).
     """
+    import os as _os
+
     import torch as _torch
-    from datasets import load_dataset
+    from datasets import load_dataset, load_from_disk
     from transformers import set_seed
 
-    extract_fn, normalize_fn, style = select_extractor(eval_answer_style, dataset_name)
-    logger.info("[eval] dataset=%s style=%s greedy=%s", dataset_name, style, greedy)
+    from components.tasks import get_task
+
+    task_obj = get_task(
+        task, dataset_name=dataset_name, question_column=prompt_column,
+        answer_column=answer_column, eval_answer_style=eval_answer_style)
+    style = getattr(task_obj, "answer_style", task_obj.name)
+    logger.info("[eval] task=%s dataset=%s style=%s greedy=%s",
+                task_obj.name, dataset_path or dataset_name, style, greedy)
 
     model, tokenizer = load_checkpoint(
         checkpoint_path, device=device, attn_implementation=attn_implementation)
@@ -388,10 +407,14 @@ def evaluate_math(
         set_seed(eval_seed)
         logger.info("[eval] Seeded generation RNG with eval_seed=%d", eval_seed)
 
-    load_kwargs = {}
-    if dataset_config:
-        load_kwargs["name"] = dataset_config
-    dataset = load_dataset(dataset_name, split=eval_split, **load_kwargs)
+    if dataset_path:
+        dataset = load_from_disk(dataset_path) if _os.path.isdir(
+            dataset_path) else load_dataset("json", data_files=dataset_path, split="train")
+    else:
+        load_kwargs = {}
+        if dataset_config:
+            load_kwargs["name"] = dataset_config
+        dataset = load_dataset(dataset_name, split=eval_split, **load_kwargs)
     if eval_holdout_size and eval_holdout_size > 0:
         dataset = dataset.train_test_split(test_size=eval_holdout_size, seed=split_seed)["test"]
         logger.info("[eval] Held out %d examples (seed=%d) from %s",
@@ -404,12 +427,12 @@ def evaluate_math(
         pad_id = tokenizer.unk_token_id if tokenizer.unk_token_id is not None else 0
     eos_id = tokenizer.eos_token_id
 
-    all_prompt_ids, all_gold, all_questions = [], [], []
+    all_prompt_ids, all_gold = [], []
     for ex in dataset:
-        question = ex[prompt_column]
-        all_questions.append(question)
-        all_gold.append(extract_fn(ex[answer_column]))
-        all_prompt_ids.append(encode_prompt(tokenizer, question, use_chat_template))
+        all_gold.append(task_obj.gold_answer(ex))
+        all_prompt_ids.append(encode_prompt(
+            tokenizer, task_obj.build_prompt(ex), use_chat_template,
+            task_obj.render_prompt))
 
     # ---- Greedy single-shot accuracy ----
     if greedy:
@@ -424,9 +447,9 @@ def evaluate_math(
             prompt_len = input_ids.shape[1]
             for i in range(len(batch_ids)):
                 gen = _decode_generated(output_ids[i], prompt_len, eos_id, pad_id)
-                pred = extract_fn(tokenizer.decode(gen, skip_special_tokens=True))
+                pred = task_obj.extract_answer(tokenizer.decode(gen, skip_special_tokens=True))
                 gold = all_gold[start + i]
-                ok = gold is not None and pred is not None and normalize_fn(pred) == normalize_fn(gold)
+                ok = task_obj.is_correct(pred, gold)
                 correct += int(ok)
                 total += 1
                 if len(examples) < 5:
@@ -437,8 +460,8 @@ def evaluate_math(
             logger.info("  ex %d: gold=%s pred=%s correct=%s", i, ex["gold"], ex["pred"], ex["correct"])
         return {
             "accuracy": accuracy, "correct": correct, "num_problems": total,
-            "dataset_name": dataset_name, "eval_split": eval_split,
-            "answer_style": style, "greedy": True,
+            "task": task_obj.name, "dataset_name": dataset_path or dataset_name,
+            "eval_split": eval_split, "answer_style": style, "greedy": True,
         }
 
     # ---- Sampled pass@k ----
@@ -457,8 +480,8 @@ def evaluate_math(
             prompt_len = input_ids.shape[1]
             for i in range(cur):
                 gen = _decode_generated(output_ids[i], prompt_len, eos_id, pad_id)
-                pred = extract_fn(tokenizer.decode(gen, skip_special_tokens=True))
-                if gold is not None and pred is not None and normalize_fn(pred) == normalize_fn(gold):
+                pred = task_obj.extract_answer(tokenizer.decode(gen, skip_special_tokens=True))
+                if task_obj.is_correct(pred, gold):
                     n_correct += 1
             remaining -= cur
         per_problem_correct.append(n_correct)
@@ -467,7 +490,8 @@ def evaluate_math(
                         prob_idx + 1, len(all_prompt_ids), n_correct, n_samples)
 
     results = {"n_samples": n_samples, "temperature": temperature, "eval_seed": eval_seed,
-               "num_problems": len(per_problem_correct), "dataset_name": dataset_name,
+               "num_problems": len(per_problem_correct), "task": task_obj.name,
+               "dataset_name": dataset_path or dataset_name,
                "eval_split": eval_split, "answer_style": style, "greedy": False}
     import numpy as _np
     for k in k_values:
@@ -486,11 +510,18 @@ def main():
     import os
 
     logging.basicConfig(level=logging.INFO)
-    p = argparse.ArgumentParser(description="Math (GSM-8K / NuminaMath) checkpoint evaluation")
+    p = argparse.ArgumentParser(
+        description="Checkpoint evaluation (math: GSM-8K / NuminaMath; text-to-SQL: WikiSQL)")
     p.add_argument("--checkpoint_path", required=True)
+    p.add_argument("--task", default="auto",
+                   help="Task name: 'auto' (derive from dataset_name), "
+                        "'gsm8k'/'math'/'numina', or 'wikisql'.")
     p.add_argument("--dataset_name", default="openai/gsm8k")
     p.add_argument("--dataset_config", default="main",
                    help="Use 'default' for NuminaMath; 'main' for openai/gsm8k.")
+    p.add_argument("--dataset_path", default=None,
+                   help="Local save_to_disk dir or JSONL file; overrides dataset_name "
+                        "(e.g. data/wikisql/test from scripts/prepare_wikisql.py).")
     p.add_argument("--eval_split", default="test")
     p.add_argument("--prompt_column", default="question")
     p.add_argument("--answer_column", default="answer")
@@ -515,10 +546,12 @@ def main():
     # Greedy when explicitly requested or when only a single sample is asked for.
     greedy = args.greedy or args.n_samples <= 1
 
-    results = evaluate_math(
+    results = evaluate_task(
         checkpoint_path=args.checkpoint_path,
+        task=args.task,
         dataset_name=args.dataset_name,
         dataset_config=args.dataset_config or None,
+        dataset_path=args.dataset_path,
         eval_split=args.eval_split,
         prompt_column=args.prompt_column,
         answer_column=args.answer_column,
@@ -542,9 +575,10 @@ def main():
     results["checkpoint_path"] = args.checkpoint_path
     print(json.dumps(results, indent=2))
     if os.path.isdir(args.checkpoint_path):
-        ds_slug = args.dataset_name.replace("/", "_")
+        ds_ref = args.dataset_path or args.dataset_name
+        ds_slug = ds_ref.rstrip("/").replace("/", "_")
         tag = "greedy" if greedy else f"n{args.n_samples}_t{args.temperature}"
-        out_file = os.path.join(args.checkpoint_path, f"eval_math_{ds_slug}_{tag}.json")
+        out_file = os.path.join(args.checkpoint_path, f"eval_{results['task']}_{ds_slug}_{tag}.json")
         try:
             with open(out_file, "w") as f:
                 json.dump(results, f, indent=2)

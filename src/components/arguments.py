@@ -238,7 +238,22 @@ class TrainingArguments(HFTrainingArguments):
         metadata={"help": "Number of processes for dataset map operations (0 = use cpu_count up to 8)."},
     )
 
-    # -- Finetuning (SFT on math data: GSM-8K / NuminaMath) --
+    # -- Finetuning (SFT: math reasoning / WikiSQL text-to-SQL) --
+    task: str = field(
+        default="auto",
+        metadata={
+            "help": (
+                "SFT / GRPO task, selecting prompt building and answer scoring "
+                "(see src/components/tasks). 'auto' derives the task from the "
+                "dataset name/path ('wikisql' if it contains 'wikisql', math "
+                "otherwise). Explicit names: 'gsm8k' / 'math' / 'numina' "
+                "(math reasoning) or 'wikisql' (text-to-SQL). In train_grpo.py "
+                "math/graph runs keep the legacy column/sep formatting; the "
+                "wikisql task routes prompts and rewards through the Task."
+            )
+        },
+    )
+
     eval_split: str = field(
         default="test",
         metadata={
@@ -418,10 +433,12 @@ class GRPOArguments:
         metadata={
             "help": (
                 "Answer-extraction strategy for the GRPO reward. "
-                "'auto' picks based on dataset name: '\\boxed{}' for NuminaMath/MATH, "
+                "'auto' picks based on the task / dataset name: 'wikisql' for the "
+                "wikisql task (normalized-SQL exact match via components.tasks), "
+                "'\\boxed{}' for NuminaMath/MATH, "
                 "'####'/'###' for GSM-8K, 'graph_path' for ProsQA/graph, otherwise "
                 "the `question_answer_sep` marker. Use 'marker', 'boxed', 'gsm8k', "
-                "'graph', or 'graph_path' to force a specific mode. 'graph_path' "
+                "'wikisql', 'graph', or 'graph_path' to force a specific mode. 'graph_path' "
                 "(recommended, hack-resistant) rewards 1.0 only if the completion "
                 "is a valid, minimal, hallucination-free proof: a connected chain "
                 "of real prompt edges from the subject ending exactly at the "

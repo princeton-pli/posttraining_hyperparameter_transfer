@@ -1,0 +1,66 @@
+# GRPO Training Sweep — WikiSQL (Salesforce/wikisql) text-to-SQL
+# Usage:
+#   SWEEP_PARAMS_YAML=scripts/config/sweep_params_grpo_wikisql.yaml ./scripts/submit_grpo.sh
+# Each entry under 'runs' is exported as environment variables to run_grpo.sh.
+#
+# Notes specific to WikiSQL:
+#   * Prerequisite (one-time, on a node with internet access):
+#       python scripts/prepare_wikisql.py --out_dir data/wikisql
+#     The hub repo is script-based and cannot be loaded with datasets>=3, so
+#     splits are referenced via dataset_path / eval_dataset_path.
+#   * task=wikisql routes prompt building and the reward through the shared
+#     WikiSQLTask (src/components/tasks/wikisql_task.py): rollout prompts use
+#     the same "Table/Columns/Question ... SQL:" prefix the SFT stage trains
+#     on, and the reward is 1.0 iff the completion's SQL exactly matches the
+#     gold sql.human_readable after normalization — the same scoring used by
+#     the SFT generation eval and eval_math.py. Do NOT set prompt_template_* /
+#     prompt_column / solution_column / steps_column; the task ignores them.
+#   * model_name_or_path should point at a WikiSQL SFT checkpoint produced by
+#     sweep_params_finetune_wikisql.yaml (train that first).
+
+runs:
+
+  # ===========================================================================
+  # width 512 / depth 8 — GRPO on top of the WikiSQL SFT checkpoint
+  # ===========================================================================
+  - RUN_TAG: "wikisql_gen8_depth8_512_lr1e-5"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_wikisql_lr3e-4_512_depth8"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+    learning_rate: 1e-5
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 2
+    total_batch_size: 128
+    max_prompt_length: 256
+    max_completion_length: 128
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "wikisql_gen8_depth8_512_lr1e-5"
+    project_name: "posttraining-grpo-wikisql"
+
+  # - RUN_TAG: "wikisql_gen8_depth8_512_lr5e-5"
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_wikisql_lr3e-4_512_depth8"
+  #   proper_scaling: "True"
+  #   task: "wikisql"
+  #   dataset_name: "Salesforce/wikisql"
+  #   dataset_path: "data/wikisql/train"
+  #   eval_dataset_path: "data/wikisql/validation"
+  #   train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+  #   eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+  #   learning_rate: 5e-5
+  #   max_steps: 3000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 2
+  #   total_batch_size: 128
+  #   max_prompt_length: 256
+  #   max_completion_length: 128
+  #   eval_steps: 400
+  #   save_steps: 500
+  #   run_name_postfix: "wikisql_gen8_depth8_512_lr5e-5"
+  #   project_name: "posttraining-grpo-wikisql"
