@@ -19,6 +19,12 @@ The ``--task`` flag selects dataset-specific prompt building and eval scoring
   - wikisql               : text-to-SQL on WikiSQL (Salesforce/wikisql;
       materialize splits first with scripts/prepare_wikisql.py and point
       dataset_path / eval_dataset_path at them)
+  - if                    : instruction following with verifiable constraints
+      (materialize with scripts/prepare_if_sft.py; prompts use the same
+      "{prompt}\\nResponse:" template as the GRPO IF rollouts)
+  - kodcode               : Python coding on KodCode/KodCode-Light-RL-10K
+      (question / r1_solution, easy-difficulty rows only; generation eval
+      executes each row's unit tests against the generated code)
 
 The prompt is masked from the loss (loss only on the target completion), and a
 generation-based exact-match accuracy is reported at each eval step.
@@ -127,6 +133,22 @@ def _load_hub_split(data_args, split):
     return load_dataset(data_args.dataset_name, split=split, **kwargs)
 
 
+def _apply_task_filter(raw, task, num_proc):
+    """Apply the task's row filter (e.g. KodCode easy-only) to a raw dataset.
+
+    Runs on every raw load — before tokenization and before the eval-holdout
+    split — so the tokenized cache and the raw reload used for the holdout
+    stay row-aligned.
+    """
+    if getattr(task, "filter_fn", None) is None:
+        return raw
+    before = len(raw)
+    raw = raw.filter(task.filter_fn, num_proc=num_proc or None,
+                     desc=f"Filtering ({task.name})")
+    logger.info("Task filter (%s) kept %d/%d examples", task.name, len(raw), before)
+    return raw
+
+
 def prepare_datasets(data_args, tokenizer, task):
     """Load + tokenize SFT data for ``task``, returning (train_tok, eval_tok, raw_eval).
 
@@ -166,6 +188,7 @@ def prepare_datasets(data_args, tokenizer, task):
                 "json", data_files=data_args.dataset_path, split="train")
         else:
             raw_train_full = _load_hub_split(data_args, data_args.dataset_split)
+        raw_train_full = _apply_task_filter(raw_train_full, task, num_proc)
         train_full = tokenize(raw_train_full)
         if data_args.train_tokenized_cache:
             logger.info("Saving tokenized train cache: %s", data_args.train_tokenized_cache)
@@ -186,6 +209,7 @@ def prepare_datasets(data_args, tokenizer, task):
                 "json", data_files=data_args.dataset_path, split="train")
         else:
             raw_train = _load_hub_split(data_args, data_args.dataset_split)
+        raw_train = _apply_task_filter(raw_train, task, num_proc)
         raw_eval = raw_train.train_test_split(
             test_size=data_args.eval_holdout_size, seed=_SPLIT_SEED)["test"]
         logger.info("Held out %d examples from train for eval", data_args.eval_holdout_size)
@@ -197,6 +221,7 @@ def prepare_datasets(data_args, tokenizer, task):
                 "json", data_files=data_args.eval_dataset_path, split="train")
         else:
             raw_eval = _load_hub_split(data_args, data_args.eval_split)
+        raw_eval = _apply_task_filter(raw_eval, task, num_proc)
         if data_args.eval_tokenized_cache and os.path.exists(data_args.eval_tokenized_cache):
             eval_tok = load_from_disk(data_args.eval_tokenized_cache)
         else:

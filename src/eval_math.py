@@ -415,6 +415,13 @@ def evaluate_task(
         if dataset_config:
             load_kwargs["name"] = dataset_config
         dataset = load_dataset(dataset_name, split=eval_split, **load_kwargs)
+    # Same row filter (e.g. KodCode easy-only) and ordering as finetune.py,
+    # applied BEFORE the holdout split so both carve out identical rows.
+    if getattr(task_obj, "filter_fn", None) is not None:
+        before = len(dataset)
+        dataset = dataset.filter(task_obj.filter_fn)
+        logger.info("[eval] Task filter (%s) kept %d/%d examples",
+                    task_obj.name, len(dataset), before)
     if eval_holdout_size and eval_holdout_size > 0:
         dataset = dataset.train_test_split(test_size=eval_holdout_size, seed=split_seed)["test"]
         logger.info("[eval] Held out %d examples (seed=%d) from %s",

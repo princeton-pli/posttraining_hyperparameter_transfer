@@ -19,6 +19,7 @@ from components.arguments import TrainingArguments, GRPOArguments
 from components.graph_reward import make_graph_path_reward
 from components.if_reward import make_if_reward
 from components.tasks import get_task, resolve_task_name
+from components.tasks.kodcode_task import make_kodcode_reward
 from pretrain import build_completep_adamw_param_groups
 
 logging.basicConfig(level=logging.INFO)
@@ -35,6 +36,15 @@ except Exception as _mv_exc:  # pragma: no cover - import-time best effort
 # Default prompt template: matches the qwen_math_prompt used in SFT preprocessing.
 # QWEN_MATH_PROMPT = "{problem}\nPlease reason step by step, and put your final answer within \\boxed{}."
 DEFAULT_PROMPT = ""
+
+# Fixed seed for the eval-holdout train_test_split, matching finetune.py's
+# _SPLIT_SEED. Decoupled from the training seed so the SFT and GRPO stages
+# hold out the SAME rows (no train/eval cross-contamination between stages)
+# even when the training seed is swept. Identical splits additionally require
+# the split input to have identical rows/order in both stages — for kodcode
+# that means filter_prompt_length=False, since finetune.py applies no
+# prompt-length filter before its split.
+_SPLIT_SEED = 42
 
 
 def _is_scaled_llama_checkpoint(config) -> bool:
@@ -509,6 +519,8 @@ def _resolve_reward_mode(reward_mode: str, dataset_id: str | None,
         return reward_mode
     if task_name == "wikisql":
         return "wikisql"
+    if task_name == "kodcode":
+        return "kodcode"
     name = (dataset_id or "").lower()
     if "if_multi_constraints" in name or "ifeval" in name:
         return "if"
@@ -528,13 +540,20 @@ def _prepare_split(raw, prompt_col, solution_col, steps_col, sep, prompt_templat
                    max_prompt_length, num_proc, task=None, label="train"):
     """Format and filter one dataset split (train or eval).
 
-    When ``task`` (a components.tasks Task, e.g. WikiSQL) is given, the prompt
-    and solution come from the task's builders — the rollout prompt is the same
-    prefix the task's SFT stage trains on (task.render_prompt(build_prompt)),
-    and the solution is the raw task target scored by the task reward. The
-    column / sep / template arguments are ignored in that mode. Without a task,
-    the legacy math/graph formatting below is used unchanged.
+    When ``task`` (a components.tasks Task, e.g. WikiSQL or KodCode) is given,
+    the prompt and solution come from the task's builders — the rollout prompt
+    is the same prefix the task's SFT stage trains on
+    (task.render_prompt(build_prompt)), and the solution is whatever the task
+    reward scores against (task.grpo_solution: the raw target for WikiSQL, the
+    executable test suite for KodCode). The task's row filter (e.g. KodCode
+    easy-only) is applied first. The column / sep / template arguments are
+    ignored in that mode. Without a task, the legacy math/graph formatting
+    below is used unchanged.
     """
+    if task is not None and getattr(task, "filter_fn", None) is not None:
+        before = len(raw)
+        raw = raw.filter(task.filter_fn, num_proc=num_proc)
+        logger.info("[%s] Task filter (%s): %d → %d", label, task.name, before, len(raw))
 
     def _format_for_grpo(example):
         if task is not None:
@@ -543,7 +562,7 @@ def _prepare_split(raw, prompt_col, solution_col, steps_col, sep, prompt_templat
                 prompt = [{"role": "user", "content": content}]
             else:
                 prompt = task.render_prompt(content)
-            return {"prompt": prompt, "solution": task.build_target(example)}
+            return {"prompt": prompt, "solution": task.grpo_solution(example)}
         problem = example[prompt_col]
         if isinstance(problem, list):
             # Chat-format prompt column (e.g. IF datasets' `messages`):
@@ -794,11 +813,13 @@ def prepare_grpo_datasets(training_args, grpo_args, prompt_template, is_chat,
     elif training_args.eval_holdout_size > 0:
         split = dataset.train_test_split(
             test_size=training_args.eval_holdout_size,
-            seed=training_args.seed,
+            seed=_SPLIT_SEED,
         )
         dataset, eval_dataset = split["train"], split["test"]
         logger.info(
-            "Carved eval holdout from prepared train: train=%d  eval=%d",
+            "Carved eval holdout from prepared train (split seed=%d, fixed to "
+            "match finetune.py): train=%d  eval=%d",
+            _SPLIT_SEED,
             len(dataset),
             len(eval_dataset),
         )
@@ -876,14 +897,14 @@ def main():
 
     # -------------------------------------------------------------------------
     # Task (see components/tasks). Math/graph GRPO keeps the legacy column/sep
-    # formatting and rewards below; non-math tasks (wikisql) route prompt
-    # building and reward scoring through the shared Task, so GRPO rollouts see
-    # the same prompt prefix as SFT and are scored identically to the eval
-    # scripts. --task 'auto' derives the task from the dataset id.
+    # formatting and rewards below; non-math tasks (wikisql, kodcode) route
+    # prompt building and reward scoring through the shared Task, so GRPO
+    # rollouts see the same prompt prefix as SFT and are scored identically to
+    # the eval scripts. --task 'auto' derives the task from the dataset id.
     # -------------------------------------------------------------------------
     dataset_id = training_args.dataset_path or training_args.dataset_name
     task_name = resolve_task_name(getattr(training_args, "task", "auto"), dataset_id)
-    grpo_task = get_task(task_name) if task_name == "wikisql" else None
+    grpo_task = get_task(task_name) if task_name in ("wikisql", "kodcode") else None
     if grpo_task is not None:
         logger.info("Task-based GRPO formatting/reward: %s", grpo_task.name)
 
@@ -1050,6 +1071,9 @@ def main():
     #                ground_truth constraint list (allenai/IF_multi_constraints
     #                style); reward = fraction of constraints satisfied, scored
     #                by the open-instruct IFEval checkers (components/if_eval)
+    #   - 'kodcode': coding — the gold `solution` holds the row's pytest test
+    #                suite (KodCode); reward 1.0 iff the completion's code
+    #                passes every unit test, executed in a subprocess
     #   - 'marker' : extract text after the last `sep` from both, then compare
     #                (case-insensitive, whitespace-normalized). Works for both
     #                with-steps and answer-only SFT-prepared data, and for
@@ -1065,6 +1089,8 @@ def main():
         reward_func = _make_task_reward(grpo_task or get_task("wikisql"))
     elif reward_mode == "if":
         reward_func = make_if_reward()
+    elif reward_mode == "kodcode":
+        reward_func = make_kodcode_reward()
     elif reward_mode == "graph":
         reward_func = _make_graph_reward(sep)
     elif reward_mode == "graph_path":
@@ -1077,7 +1103,8 @@ def main():
     else:
         raise ValueError(
             f"Unknown reward_mode={grpo_args.reward_mode!r}. Expected one of: "
-            "'auto', 'marker', 'boxed', 'gsm8k', 'wikisql', 'if', 'graph', 'graph_path'."
+            "'auto', 'marker', 'boxed', 'gsm8k', 'wikisql', 'if', 'kodcode', "
+            "'graph', 'graph_path'."
         )
 
     if grpo_args.log_samples_every > 0:

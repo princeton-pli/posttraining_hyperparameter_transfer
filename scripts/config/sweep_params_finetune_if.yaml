@@ -1,0 +1,47 @@
+# Instruction-following SFT — verified prompt/response pairs for
+# allenai/IF_multi_constraints_upto5 (UniLu/IF_multi_constraints_upto5_SFT,
+# Gemma responses filtered with the IFBench evaluator; ~99% score 1.0 under
+# this repo's own checkers).
+#
+# Prerequisite (one-time; both source datasets must be in the HF cache):
+#   python scripts/prepare_if_sft.py --out_dir data/if_sft
+#
+# task=if renders prompts as "{prompt}\nResponse:" — the same if_response
+# template the GRPO IF runs use (sweep_params_grpo_if.yaml), so the GRPO stage
+# can start from this checkpoint with an identical prompt format. The
+# generation eval reports strict constraint satisfaction: a completion counts
+# as correct iff ALL ground-truth constraints pass under the same checkers as
+# the GRPO reward (components/if_reward).
+#
+#
+# Usage:
+#   SWEEP_PARAMS_YAML=scripts/config/sweep_params_finetune_if.yaml ./scripts/submit_finetune.sh
+
+runs:
+
+  # ===========================================================================
+  # width 1024 / depth 8 — SFT on the FineWeb pretrain used by the GRPO IF run
+  # ===========================================================================
+  - RUN_TAG: "finetune_llama_if_1024_depth8_lr3e-4"
+    model_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+    tokenizer_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+    from_pretrained: "True"
+    proper_scaling: "True"
+    task: "if"
+    dataset_name: "UniLu/IF_multi_constraints_upto5_SFT"
+    dataset_path: "data/if_sft/train"
+    train_tokenized_cache: "data/if_sft/train_tokenized"
+    eval_holdout_size: 500
+    max_seq_length: 1536
+    max_new_tokens: 1024
+    learning_rate: 3e-4
+    max_steps: 1000
+    per_device_train_batch_size: 16
+    total_batch_size: 128
+    warmup_steps: 100
+    weight_decay: 0.01
+    eval_steps: 200
+    save_steps: 500
+    max_eval_samples: 250
+    run_name_postfix: "if_1024_depth8"
+    project_name: "posttraining-finetune-if"

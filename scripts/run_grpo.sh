@@ -66,6 +66,7 @@ task=${task:-""}
 #   *gsm8k*           -> question/answer,  config "main",    '####'     reward
 #   *wikisql*         -> wikisql task, local splits from scripts/prepare_wikisql.py
 #   *if_multi_constraints* / *ifeval* -> messages/ground_truth, 'if' constraint-checker reward
+#   *kodcode*         -> kodcode task (easy rows only), unit-test-execution reward
 if [ -z "${dataset_path}" ]; then
   dataset_name_lc=$(echo "${dataset_name}" | tr '[:upper:]' '[:lower:]')
   case "${dataset_name_lc}" in
@@ -89,6 +90,24 @@ if [ -z "${dataset_path}" ]; then
         : "${eval_dataset_path:=data/wikisql/validation}"
         : "${max_prompt_length:=256}"
         : "${max_completion_length:=128}"
+        ;;
+    *kodcode*)
+        # KodCode/KodCode-Light-RL-10K: the kodcode task keeps easy rows only,
+        # prompts "Question: {question}\nAnswer:" (same prefix as kodcode SFT)
+        # and rewards 1.0 iff the completion passes the row's pytest `test`
+        # suite (pytest must be installed in the training env). Easy-row token
+        # p99: question 685, r1_solution 377.
+        # filter_prompt_length=False keeps the pre-split row set identical to
+        # finetune.py's (6601 easy rows; the filter would drop 3 long prompts
+        # and completely reshuffle the eval-holdout split), so SFT and GRPO
+        # hold out the SAME eval rows. TRL 1.3.0 does not truncate prompts, so
+        # the 3 long prompts (<= ~2k tokens) simply pass through.
+        : "${task:=kodcode}"
+        : "${prompt_column:=question}"
+        : "${solution_column:=r1_solution}"
+        : "${filter_prompt_length:=False}"
+        : "${max_prompt_length:=1024}"
+        : "${max_completion_length:=512}"
         ;;
   esac
 fi

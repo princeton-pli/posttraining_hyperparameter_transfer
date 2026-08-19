@@ -126,6 +126,36 @@ case "${dataset_name_lc}" in
         : "${eval_split:=validation}"
         dataset_config=""
         ;;
+    *kodcode*)
+        # KodCode coding SFT (KodCode/KodCode-Light-RL-10K): question ->
+        # r1_solution, easy-difficulty rows only (filtered by the kodcode
+        # task). Only a train split exists, so eval comes from a holdout.
+        # Generation eval executes each row's pytest `test` suite against the
+        # generated code (needs pytest in the training env). Easy-row token
+        # p99: prompt+solution 969, solution 377.
+        : "${task:=kodcode}"
+        : "${question_column:=question}"
+        : "${answer_column:=r1_solution}"
+        : "${max_seq_length:=1024}"
+        : "${max_new_tokens:=512}"
+        : "${eval_holdout_size:=500}"
+        : "${dataset_split:=train}"
+        : "${eval_split:=train}"
+        dataset_config=""
+        ;;
+    *if_multi_constraints*|*ifeval*)
+        # Verified IF SFT data: prompt/response pairs joined with ground_truth
+        # constraints by `python scripts/prepare_if_sft.py --out_dir data/if_sft`.
+        # max_seq_length / max_new_tokens match the GRPO IF settings
+        # (max_prompt_length 512 + max_completion_length 1024).
+        : "${task:=if}"
+        : "${dataset_path:=data/if_sft/train}"
+        : "${max_seq_length:=1536}"
+        : "${max_new_tokens:=1024}"
+        : "${eval_holdout_size:=500}"
+        : "${dataset_split:=train}"
+        dataset_config=""
+        ;;
 esac
 
 task=${task:-"auto"}

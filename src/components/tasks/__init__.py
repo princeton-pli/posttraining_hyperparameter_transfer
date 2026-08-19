@@ -15,6 +15,11 @@ flag ('auto' derives the task from dataset_name). Available tasks:
   - 'gsm8k' / 'math' / 'numina': math reasoning SFT (existing behavior,
     see math_task.MathTask)
   - 'wikisql': text-to-SQL on WikiSQL (see wikisql_task.WikiSQLTask)
+  - 'if': instruction following with verifiable constraints
+    (see if_task.IFTask; data from scripts/prepare_if_sft.py)
+  - 'kodcode': Python coding on KodCode/KodCode-Light-RL-10K
+    (see kodcode_task.KodCodeTask; easy-difficulty rows only, generations
+    scored by executing the dataset's unit tests)
 """
 
 from typing import Optional
@@ -25,6 +30,10 @@ class Task:
 
     name = "base"
 
+    # Optional row-level predicate applied to raw datasets before tokenization
+    # and before any eval-holdout split (e.g. KodCode keeps only 'easy' rows).
+    filter_fn = None
+
     def build_prompt(self, example: dict) -> str:
         raise NotImplementedError
 
@@ -34,6 +43,14 @@ class Task:
 
     def build_target(self, example: dict) -> str:
         raise NotImplementedError
+
+    def grpo_solution(self, example: dict) -> str:
+        """Value stored in the GRPO `solution` column for reward scoring.
+
+        Defaults to the SFT target; tasks whose reward needs something else
+        (e.g. KodCode's executable test suite) override this.
+        """
+        return self.build_target(example)
 
     def gold_answer(self, example: dict) -> Optional[str]:
         raise NotImplementedError
@@ -59,7 +76,14 @@ def resolve_task_name(task: Optional[str], dataset_name: Optional[str] = None) -
     task = (task or "auto").lower()
     if task != "auto":
         return task
-    return "wikisql" if "wikisql" in (dataset_name or "").lower() else "gsm8k"
+    name_lc = (dataset_name or "").lower()
+    if "wikisql" in name_lc:
+        return "wikisql"
+    if "if_multi_constraints" in name_lc or "ifeval" in name_lc:
+        return "if"
+    if "kodcode" in name_lc:
+        return "kodcode"
+    return "gsm8k"
 
 
 def get_task(
@@ -74,7 +98,8 @@ def get_task(
     """Build the Task for ``task`` ('auto' derives from dataset_name).
 
     The column / eval_answer_style arguments only apply to the math tasks;
-    WikiSQL has a fixed schema (question / table / sql.human_readable).
+    WikiSQL has a fixed schema (question / table / sql.human_readable), and
+    KodCode too (question / r1_solution / test / gpt_difficulty).
     """
     name = resolve_task_name(task, dataset_name)
     if name in _MATH_TASK_NAMES:
@@ -89,6 +114,12 @@ def get_task(
     if name == "wikisql":
         from components.tasks.wikisql_task import WikiSQLTask
         return WikiSQLTask()
+    if name == "if":
+        from components.tasks.if_task import IFTask
+        return IFTask()
+    if name == "kodcode":
+        from components.tasks.kodcode_task import KodCodeTask
+        return KodCodeTask()
     raise ValueError(
-        f"Unknown task '{name}'. Available: {', '.join(_MATH_TASK_NAMES)}, wikisql."
+        f"Unknown task '{name}'. Available: {', '.join(_MATH_TASK_NAMES)}, wikisql, if, kodcode."
     )
