@@ -17,6 +17,7 @@ from trl import GRPOTrainer, GRPOConfig
 from modeling_llama_nov20 import ScaledLlamaForCausalLM
 from components.arguments import TrainingArguments, GRPOArguments
 from components.graph_reward import make_graph_path_reward
+from components.if_reward import make_if_reward
 from components.tasks import get_task, resolve_task_name
 from pretrain import build_completep_adamw_param_groups
 
@@ -509,6 +510,8 @@ def _resolve_reward_mode(reward_mode: str, dataset_id: str | None,
     if task_name == "wikisql":
         return "wikisql"
     name = (dataset_id or "").lower()
+    if "if_multi_constraints" in name or "ifeval" in name:
+        return "if"
     if "gsm8k" in name:
         return "gsm8k"
     if "numina" in name or "math" in name:
@@ -541,8 +544,17 @@ def _prepare_split(raw, prompt_col, solution_col, steps_col, sep, prompt_templat
             else:
                 prompt = task.render_prompt(content)
             return {"prompt": prompt, "solution": task.build_target(example)}
+        problem = example[prompt_col]
+        if isinstance(problem, list):
+            # Chat-format prompt column (e.g. IF datasets' `messages`):
+            # concatenate the user-message contents into a plain problem text.
+            problem = "\n\n".join(
+                m.get("content", "") or ""
+                for m in problem
+                if isinstance(m, dict) and m.get("role", "user") == "user"
+            ).strip()
         if prompt_template:
-            formatted_prompt = prompt_template.replace("{problem}", example[prompt_col])
+            formatted_prompt = prompt_template.replace("{problem}", problem)
             if is_chat:
                 prompt = [{"role": "user", "content": formatted_prompt}]
             else:
@@ -553,7 +565,7 @@ def _prepare_split(raw, prompt_col, solution_col, steps_col, sep, prompt_templat
             # No template → mirror pretrain.py's prefix `f"{question}{sep}"`.
             # Force plain-string mode even if the tokenizer carries a chat
             # template, since the SFT model never saw chat-role tokens.
-            prompt = f"{example[prompt_col]}{sep}"
+            prompt = f"{problem}{sep}"
 
         answer = example[solution_col]
         if steps_col is not None:
@@ -1034,6 +1046,10 @@ def main():
     #                (openai/gsm8k and zen-E/GSM8k-Aug)
     #   - 'wikisql': exact match on normalized SQL, scored by the shared
     #                WikiSQLTask (same scoring as the SFT / eval pipeline)
+    #   - 'if'     : instruction-following — the gold `solution` holds the raw
+    #                ground_truth constraint list (allenai/IF_multi_constraints
+    #                style); reward = fraction of constraints satisfied, scored
+    #                by the open-instruct IFEval checkers (components/if_eval)
     #   - 'marker' : extract text after the last `sep` from both, then compare
     #                (case-insensitive, whitespace-normalized). Works for both
     #                with-steps and answer-only SFT-prepared data, and for
@@ -1047,6 +1063,8 @@ def main():
         reward_func = _make_gsm8k_reward()
     elif reward_mode == "wikisql":
         reward_func = _make_task_reward(grpo_task or get_task("wikisql"))
+    elif reward_mode == "if":
+        reward_func = make_if_reward()
     elif reward_mode == "graph":
         reward_func = _make_graph_reward(sep)
     elif reward_mode == "graph_path":
@@ -1059,7 +1077,7 @@ def main():
     else:
         raise ValueError(
             f"Unknown reward_mode={grpo_args.reward_mode!r}. Expected one of: "
-            "'auto', 'marker', 'boxed', 'gsm8k', 'wikisql', 'graph', 'graph_path'."
+            "'auto', 'marker', 'boxed', 'gsm8k', 'wikisql', 'if', 'graph', 'graph_path'."
         )
 
     if grpo_args.log_samples_every > 0:

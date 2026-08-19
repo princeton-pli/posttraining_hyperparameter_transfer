@@ -65,9 +65,14 @@ task=${task:-""}
 #   *numina* / *math* -> problem/solution, config "default", '\boxed{}' reward
 #   *gsm8k*           -> question/answer,  config "main",    '####'     reward
 #   *wikisql*         -> wikisql task, local splits from scripts/prepare_wikisql.py
+#   *if_multi_constraints* / *ifeval* -> messages/ground_truth, 'if' constraint-checker reward
 if [ -z "${dataset_path}" ]; then
   dataset_name_lc=$(echo "${dataset_name}" | tr '[:upper:]' '[:lower:]')
   case "${dataset_name_lc}" in
+    *if_multi_constraints*|*ifeval*)
+        : "${prompt_column:=messages}"
+        : "${solution_column:=ground_truth}"
+        ;;
     *numina*|*math*)
         : "${prompt_column:=problem}"
         : "${solution_column:=solution}"

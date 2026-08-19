@@ -1,0 +1,28 @@
+# GRPO instruction-following sweep: allenai/IF_multi_constraints_upto5.
+# Usage: SWEEP_PARAMS_YAML=scripts/config/sweep_params_grpo_if.yaml ./scripts/submit_grpo.sh
+#
+# GRPO runs directly on a pretrained (not finetuned) checkpoint. The reward is
+# the fraction of ground_truth constraints the completion satisfies, checked by
+# the open-instruct IFEval checkers (src/components/if_eval). run_grpo.sh
+# auto-sets prompt_column=messages / solution_column=ground_truth for this
+# dataset, and reward_mode 'auto' resolves to 'if'.
+
+runs:
+
+  - RUN_TAG: "grpo_if_1024_depth8_lr5e-5"
+    model_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+    dataset_name: "allenai/IF_multi_constraints_upto5"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "if_response"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama"
+    learning_rate: 5e-5
+    max_steps: 1000
+    num_generations: 8
+    per_device_train_batch_size: 16
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    run_name_postfix: "if_1024_depth8_lr5e-5"
+    project_name: "posttraining-grpo-if"

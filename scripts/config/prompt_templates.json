@@ -5,5 +5,9 @@
 
   "gsm8k_qa": "Question: {problem}\nAnswer:",
 
-  "gsm8k_hash": "{problem}\nReason step by step, then give the final answer on a new line as '#### <number>'."
+  "gsm8k_hash": "{problem}\nReason step by step, then give the final answer on a new line as '#### <number>'.",
+
+  "if_plain": "{problem}",
+
+  "if_response": "{problem}\nResponse:"
 }
