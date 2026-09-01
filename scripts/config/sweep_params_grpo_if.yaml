@@ -1,22 +1,103 @@
 # GRPO instruction-following sweep: allenai/IF_multi_constraints_upto5.
 # Usage: SWEEP_PARAMS_YAML=scripts/config/sweep_params_grpo_if.yaml ./scripts/submit_grpo.sh
 #
-# GRPO runs directly on a pretrained (not finetuned) checkpoint. The reward is
-# the fraction of ground_truth constraints the completion satisfies, checked by
-# the open-instruct IFEval checkers (src/components/if_eval). run_grpo.sh
-# auto-sets prompt_column=messages / solution_column=ground_truth for this
-# dataset, and reward_mode 'auto' resolves to 'if'.
+# GRPO starts from the best IF SFT checkpoint per width (from
+# sweep_params_finetune_if.yaml). Both widths pick SFT lr 5e-4, the best of
+# the grid on final eval loss:
+#   512:  eval loss 2.195 (vs 2.267 @ 1e-3, 2.583 @ 1e-4); generation
+#         accuracy 0.384 (strict constraint satisfaction)
+#   1024: eval loss 2.021 (vs 2.075 @ 3e-4, 2.241 @ 1e-3); generation
+#         accuracy 0.420 — also best on accuracy
+#
+# The SFT stage (task=if) trains on the same "{prompt}\nResponse:" format as
+# the if_response template used here, so prompt rendering is identical across
+# stages. The reward is the fraction of ground_truth constraints the
+# completion satisfies, checked by the open-instruct IFEval checkers
+# (src/components/if_eval). run_grpo.sh auto-sets prompt_column=messages /
+# solution_column=ground_truth for this dataset, and reward_mode 'auto'
+# resolves to 'if'. The train_tokenized cache is shared across widths — both
+# SFT checkpoints carry byte-identical tokenizers.
+#
+# GRPO lr grid per width. The first pass {1e-5, 5e-5, 1e-4} has completed and
+# reward rose monotonically to the 1e-4 edge at both widths (see
+# results/grpo_if_lr_transfer/summary.csv), so the grid is extended with 5e-4.
+# 1e-3 is deliberately skipped: on the analogous wikisql sweep every run at
+# 5e-4 and above collapsed, so 5e-4 alone should be enough to bracket the peak.
+# Completed runs are commented out with their late reward (mean of the last two
+# evals), so resubmitting this file launches only the new learning rate.
 
 runs:
 
-  - RUN_TAG: "grpo_if_1024_depth8_lr5e-5"
-    model_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+  # ===========================================================================
+  # width 512 / depth 8 — GRPO on the IF SFT lr5e-4 checkpoint
+  # ===========================================================================
+
+  # - RUN_TAG: "grpo_if_sft_512_depth8_lr1e-4"      # done: late reward 0.665
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_IF_multi_constraints_upto5_SFT_lr5e-4_if_512_depth8"
+  #   proper_scaling: "True"
+  #   dataset_name: "allenai/IF_multi_constraints_upto5"
+  #   reward_mode: "auto"
+  #   prompt_template_path: "scripts/config/prompt_templates.json"
+  #   prompt_template_key: "if_response"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama"
+  #   learning_rate: 1e-4
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   max_prompt_length: 512
+  #   max_completion_length: 1024
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "if_sft_512_depth8_lr1e-4"
+  #   project_name: "posttraining-grpo-if"
+
+  # - RUN_TAG: "grpo_if_sft_512_depth8_lr5e-5"      # done: late reward 0.622
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_IF_multi_constraints_upto5_SFT_lr5e-4_if_512_depth8"
+  #   proper_scaling: "True"
+  #   dataset_name: "allenai/IF_multi_constraints_upto5"
+  #   reward_mode: "auto"
+  #   prompt_template_path: "scripts/config/prompt_templates.json"
+  #   prompt_template_key: "if_response"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama"
+  #   learning_rate: 5e-5
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   max_prompt_length: 512
+  #   max_completion_length: 1024
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "if_sft_512_depth8_lr5e-5"
+  #   project_name: "posttraining-grpo-if"
+
+  # - RUN_TAG: "grpo_if_sft_512_depth8_lr1e-5"      # done: late reward 0.466
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_IF_multi_constraints_upto5_SFT_lr5e-4_if_512_depth8"
+  #   proper_scaling: "True"
+  #   dataset_name: "allenai/IF_multi_constraints_upto5"
+  #   reward_mode: "auto"
+  #   prompt_template_path: "scripts/config/prompt_templates.json"
+  #   prompt_template_key: "if_response"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama"
+  #   learning_rate: 1e-5
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   max_prompt_length: 512
+  #   max_completion_length: 1024
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "if_sft_512_depth8_lr1e-5"
+  #   project_name: "posttraining-grpo-if"
+
+  - RUN_TAG: "grpo_if_sft_512_depth8_lr5e-4"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_IF_multi_constraints_upto5_SFT_lr5e-4_if_512_depth8"
+    proper_scaling: "True"
     dataset_name: "allenai/IF_multi_constraints_upto5"
     reward_mode: "auto"
     prompt_template_path: "scripts/config/prompt_templates.json"
     prompt_template_key: "if_response"
     train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama"
-    learning_rate: 5e-5
+    learning_rate: 5e-4
     max_steps: 1000
     num_generations: 8
     per_device_train_batch_size: 16
@@ -24,5 +105,85 @@ runs:
     max_prompt_length: 512
     max_completion_length: 1024
     eval_holdout_size: 500
-    run_name_postfix: "if_1024_depth8_lr5e-5"
+    run_name_postfix: "if_sft_512_depth8_lr5e-4"
+    project_name: "posttraining-grpo-if"
+
+  # ===========================================================================
+  # width 1024 / depth 8 — GRPO on the IF SFT lr5e-4 checkpoint
+  # ===========================================================================
+
+  # - RUN_TAG: "grpo_if_sft_1024_depth8_lr1e-4"     # done: late reward 0.702
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3_IF_multi_constraints_upto5_SFT_lr5e-4_if_1024_depth8"
+  #   proper_scaling: "True"
+  #   dataset_name: "allenai/IF_multi_constraints_upto5"
+  #   reward_mode: "auto"
+  #   prompt_template_path: "scripts/config/prompt_templates.json"
+  #   prompt_template_key: "if_response"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama"
+  #   learning_rate: 1e-4
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   max_prompt_length: 512
+  #   max_completion_length: 1024
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "if_sft_1024_depth8_lr1e-4"
+  #   project_name: "posttraining-grpo-if"
+
+  # - RUN_TAG: "grpo_if_sft_1024_depth8_lr5e-5"     # done: late reward 0.642
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3_IF_multi_constraints_upto5_SFT_lr5e-4_if_1024_depth8"
+  #   proper_scaling: "True"
+  #   dataset_name: "allenai/IF_multi_constraints_upto5"
+  #   reward_mode: "auto"
+  #   prompt_template_path: "scripts/config/prompt_templates.json"
+  #   prompt_template_key: "if_response"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama"
+  #   learning_rate: 5e-5
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   max_prompt_length: 512
+  #   max_completion_length: 1024
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "if_sft_1024_depth8_lr5e-5"
+  #   project_name: "posttraining-grpo-if"
+
+  # - RUN_TAG: "grpo_if_sft_1024_depth8_lr1e-5"     # done: late reward 0.491
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3_IF_multi_constraints_upto5_SFT_lr5e-4_if_1024_depth8"
+  #   proper_scaling: "True"
+  #   dataset_name: "allenai/IF_multi_constraints_upto5"
+  #   reward_mode: "auto"
+  #   prompt_template_path: "scripts/config/prompt_templates.json"
+  #   prompt_template_key: "if_response"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama"
+  #   learning_rate: 1e-5
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   max_prompt_length: 512
+  #   max_completion_length: 1024
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "if_sft_1024_depth8_lr1e-5"
+  #   project_name: "posttraining-grpo-if"
+
+  - RUN_TAG: "grpo_if_sft_1024_depth8_lr5e-4"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3_IF_multi_constraints_upto5_SFT_lr5e-4_if_1024_depth8"
+    proper_scaling: "True"
+    dataset_name: "allenai/IF_multi_constraints_upto5"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "if_response"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama"
+    learning_rate: 5e-4
+    max_steps: 1000
+    num_generations: 8
+    per_device_train_batch_size: 16
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    run_name_postfix: "if_sft_1024_depth8_lr5e-4"
     project_name: "posttraining-grpo-if"
