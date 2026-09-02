@@ -28,7 +28,7 @@ OUTPUTS = REPO_ROOT / "outputs"
 COLLAPSE_THRESHOLD = 0.05
 
 WIDTH_COLORS = {512: "tab:blue", 1024: "tab:orange"}
-LR_LINESTYLES = ["-", "--", ":", "-."]
+LR_LINESTYLES = ["-", "--", ":", "-.", (0, (3, 1, 1, 1, 1, 1)), (0, (5, 1))]
 
 PARAM_LABELS = {"completep": "CompleteP", "baseline": "standard parameterization"}
 
@@ -54,6 +54,36 @@ TASKS = {
                 1024: ("grpo_finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
                        "_wikisql_lr5e-4_1024_depth8_baseline_lr{lr}"
                        "_ng8_wikisql_gen8_depth8_1024_baseline_lr{lr}"),
+            },
+        },
+    },
+    # Two asymmetries to keep in mind when reading the comparison figure:
+    # the CompleteP runs trained 3000 steps while the baseline runs trained
+    # 5000, and the SFT checkpoints use per-width best finetune lrs (CompleteP
+    # 3e-3 at both widths; baseline 1e-3 at 512 and 5e-4 at 1024). The per-width
+    # argmax is unchanged if the baseline curves are truncated to step 2800, so
+    # the transfer conclusion does not depend on the step mismatch.
+    "gsm8k": {
+        "title": "GSM8k-Aug",
+        "reward_label": "Eval reward (answer exact match)",
+        "output_dir": "results/grpo_gsm8k_aug_lr_transfer",
+        "lrs": ["1e-5", "2.5e-5", "5e-5", "7.5e-5", "1e-4"],
+        "runs": {
+            "completep": {
+                512: ("grpo_finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+                      "_GSM8k-Aug_lr3e-3_512_depth8_3000steps_lr3e-3_lr{lr}"
+                      "_ng8_gsm8k_aug_gen8_depth8_512_lr{lr}"),
+                1024: ("grpo_finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+                       "_GSM8k-Aug_lr3e-3_1024_depth8_3000steps_lr3e-3_lr{lr}"
+                       "_ng8_gsm8k_aug_gen8_depth8_1024_lr{lr}"),
+            },
+            "baseline": {
+                512: ("grpo_finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+                      "_GSM8k-Aug_lr1e-3_512_depth8_baseline_lr1e-3_lr{lr}"
+                      "_ng8_gsm8k_aug_gen8_depth8_512_baseline_lr{lr}"),
+                1024: ("grpo_finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+                       "_GSM8k-Aug_lr5e-4_1024_depth8_baseline_lr{lr}"
+                       "_ng8_gsm8k_aug_gen8_depth8_1024_baseline_lr{lr}"),
             },
         },
     },
@@ -200,8 +230,9 @@ def draw_transfer_curve(task, parameterization, records, out_path):
             ax_lr.scatter([best["lr_value"]], [best["late_eval_reward"]],
                           s=190, facecolors="none", edgecolors=color, linewidths=2, zorder=4)
 
-        for style, r in zip(LR_LINESTYLES, rows):
-            ax_step.plot(r["steps"], r["rewards"], linestyle=style, marker=".",
+        for i, r in enumerate(rows):
+            ax_step.plot(r["steps"], r["rewards"],
+                         linestyle=LR_LINESTYLES[i % len(LR_LINESTYLES)], marker=".",
                          color=color, label=f"width {width}, lr {r['grpo_lr']}")
 
     ax_lr.set_xscale("log")

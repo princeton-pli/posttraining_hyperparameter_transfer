@@ -20,19 +20,110 @@
 # resolves to 'if'. The train_tokenized cache is shared with the scaled sweep —
 # all checkpoints carry byte-identical tokenizers.
 #
-# SWEEP COMPLETE. The lr grid {1e-5, 5e-5, 1e-4, 5e-4} has finished at both
-# widths; every run is commented out with its late reward (mean of the last two
-# evals), so resubmitting this file launches nothing. Results, from
-# results/grpo_if_lr_transfer/summary.csv: both widths peak at 1e-4, so the
-# optimum does transfer across width here (unlike the kodcode baseline sweep).
-# The width-1024 peak is nearly flat between 5e-5 (0.676) and 1e-4 (0.682).
-# 5e-4 degrades sharply but does not collapse, and it degrades far more here
-# than under CompleteP (-0.32 / -0.42 vs -0.18 / -0.14 relative to the peak).
-# 1e-3 was deliberately never run: every wikisql run at 5e-4 and above
-# collapsed, so 5e-4 was enough to bracket the peak. Uncomment a block to
-# rerun it.
+# The lr grid {1e-5, 5e-5, 1e-4, 5e-4} has finished at 1000 steps at both
+# widths. Results, from results/grpo_if_lr_transfer/summary.csv: both widths
+# peak at 1e-4, so the optimum does transfer across width here (unlike the
+# kodcode baseline sweep). The width-1024 peak is nearly flat between 5e-5
+# (0.676) and 1e-4 (0.682). 5e-4 degrades sharply but does not collapse, and it
+# degrades far more here than under CompleteP (-0.32 / -0.42 vs -0.18 / -0.14
+# relative to the peak). 1e-3 was deliberately never run: every wikisql run at
+# 5e-4 and above collapsed, so 5e-4 was enough to bracket the peak.
+#
+# ACTIVE: 1500-step reruns of the two best lrs (5e-5 and 1e-4) at both widths,
+# mirroring sweep_params_grpo_if.yaml. Reward was still climbing at step 1000
+# for these lrs, so the longer schedule tests whether the ranking holds with
+# more training. These are fresh runs, not continuations: the
+# cosine_with_min_lr schedule is stretched over max_steps, so a 1500-step run
+# decays more slowly than the 1000-step one from the start. max_steps is NOT
+# part of the generated run name, so the postfix carries an explicit _1500steps
+# tag to keep these in separate output dirs from the 1000-step runs (same-named
+# runs would overwrite them; there is no auto-resume). At ~6h10m per 1000
+# steps, 1500 steps is ~9h15m, within the 12h slurm limit.
+#
+# The 1000-step runs are commented out with their late reward, so resubmitting
+# this file launches only the 1500-step reruns.
 
-runs: []
+runs:
+
+  # ===========================================================================
+  # 1500-step reruns of the two best lrs (baseline, both widths)
+  # ===========================================================================
+
+  - RUN_TAG: "grpo_if_sft_512_depth8_baseline_lr5e-5_1500steps"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4_IF_multi_constraints_upto5_SFT_lr5e-4_if_512_depth8_baseline"
+    proper_scaling: "False"
+    dataset_name: "allenai/IF_multi_constraints_upto5"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "if_response"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama"
+    learning_rate: 5e-5
+    max_steps: 1500
+    num_generations: 8
+    per_device_train_batch_size: 16
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    run_name_postfix: "if_sft_512_depth8_baseline_lr5e-5_1500steps"
+    project_name: "posttraining-grpo-if-baseline"
+
+  - RUN_TAG: "grpo_if_sft_512_depth8_baseline_lr1e-4_1500steps"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4_IF_multi_constraints_upto5_SFT_lr5e-4_if_512_depth8_baseline"
+    proper_scaling: "False"
+    dataset_name: "allenai/IF_multi_constraints_upto5"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "if_response"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama"
+    learning_rate: 1e-4
+    max_steps: 1500
+    num_generations: 8
+    per_device_train_batch_size: 16
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    run_name_postfix: "if_sft_512_depth8_baseline_lr1e-4_1500steps"
+    project_name: "posttraining-grpo-if-baseline"
+
+  - RUN_TAG: "grpo_if_sft_1024_depth8_baseline_lr5e-5_1500steps"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4_IF_multi_constraints_upto5_SFT_lr5e-4_if_1024_depth8_baseline"
+    proper_scaling: "False"
+    dataset_name: "allenai/IF_multi_constraints_upto5"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "if_response"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama"
+    learning_rate: 5e-5
+    max_steps: 1500
+    num_generations: 8
+    per_device_train_batch_size: 16
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    run_name_postfix: "if_sft_1024_depth8_baseline_lr5e-5_1500steps"
+    project_name: "posttraining-grpo-if-baseline"
+
+  - RUN_TAG: "grpo_if_sft_1024_depth8_baseline_lr1e-4_1500steps"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4_IF_multi_constraints_upto5_SFT_lr5e-4_if_1024_depth8_baseline"
+    proper_scaling: "False"
+    dataset_name: "allenai/IF_multi_constraints_upto5"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "if_response"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama"
+    learning_rate: 1e-4
+    max_steps: 1500
+    num_generations: 8
+    per_device_train_batch_size: 16
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    run_name_postfix: "if_sft_1024_depth8_baseline_lr1e-4_1500steps"
+    project_name: "posttraining-grpo-if-baseline"
 
   # ===========================================================================
   # width 512 / depth 8 (baseline) — GRPO on the IF SFT lr5e-4 checkpoint
