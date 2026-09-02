@@ -1,0 +1,172 @@
+# KodCode coding SFT on BASELINE (proper_scaling=False) pretrained checkpoints
+# (standard parameterization, no CompleteP rescaling).
+#
+# Mirrors sweep_params_finetune_kodcode.yaml (same data, eval, and training
+# hyperparameters; same lr grid {1e-3, 3e-4, 1e-4}) but finetunes the baseline
+# fineweb pretrains:
+#   outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4
+#   outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4
+# proper_scaling is forced False so the finetune stays in standard
+# parameterization. The tokenized cache is shared with the CompleteP sweep —
+# all checkpoints carry byte-identical tokenizers.
+#
+# Usage:
+#   SWEEP_PARAMS_YAML=scripts/config/sweep_params_finetune_kodcode_baseline.yaml ./scripts/submit_finetune.sh
+
+runs:
+
+  # ===========================================================================
+  # width 512 / depth 8 (baseline)
+  # ===========================================================================
+  - RUN_TAG: "finetune_llama_kodcode_baseline_512_depth8_lr1e-3"
+    model_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+    tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+    from_pretrained: "True"
+    proper_scaling: "False"
+    task: "kodcode"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    train_tokenized_cache: "data/kodcode/train_tokenized"
+    seed: 42
+    eval_holdout_size: 500
+    max_seq_length: 1024
+    max_new_tokens: 512
+    learning_rate: 1e-3
+    max_steps: 400
+    per_device_train_batch_size: 16
+    per_device_eval_batch_size: 16
+    total_batch_size: 128
+    warmup_steps: 100
+    weight_decay: 0.01
+    eval_steps: 200
+    save_steps: 500
+    max_eval_samples: 250
+    run_name_postfix: "kodcode_512_depth8_baseline"
+    project_name: "posttraining-finetune-kodcode-baseline"
+
+  - RUN_TAG: "finetune_llama_kodcode_baseline_512_depth8_lr3e-4"
+    model_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+    tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+    from_pretrained: "True"
+    proper_scaling: "False"
+    task: "kodcode"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    train_tokenized_cache: "data/kodcode/train_tokenized"
+    seed: 42
+    eval_holdout_size: 500
+    max_seq_length: 1024
+    max_new_tokens: 512
+    learning_rate: 3e-4
+    max_steps: 400
+    per_device_train_batch_size: 16
+    per_device_eval_batch_size: 16
+    total_batch_size: 128
+    warmup_steps: 100
+    weight_decay: 0.01
+    eval_steps: 200
+    save_steps: 500
+    max_eval_samples: 250
+    run_name_postfix: "kodcode_512_depth8_baseline"
+    project_name: "posttraining-finetune-kodcode-baseline"
+
+  - RUN_TAG: "finetune_llama_kodcode_baseline_512_depth8_lr1e-4"
+    model_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+    tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+    from_pretrained: "True"
+    proper_scaling: "False"
+    task: "kodcode"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    train_tokenized_cache: "data/kodcode/train_tokenized"
+    seed: 42
+    eval_holdout_size: 500
+    max_seq_length: 1024
+    max_new_tokens: 512
+    learning_rate: 1e-4
+    max_steps: 400
+    per_device_train_batch_size: 16
+    per_device_eval_batch_size: 16
+    total_batch_size: 128
+    warmup_steps: 100
+    weight_decay: 0.01
+    eval_steps: 200
+    save_steps: 500
+    max_eval_samples: 250
+    run_name_postfix: "kodcode_512_depth8_baseline"
+    project_name: "posttraining-finetune-kodcode-baseline"
+
+  # ===========================================================================
+  # width 1024 / depth 8 (baseline)
+  # ===========================================================================
+  - RUN_TAG: "finetune_llama_kodcode_baseline_1024_depth8_lr1e-3"
+    model_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+    tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+    from_pretrained: "True"
+    proper_scaling: "False"
+    task: "kodcode"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    train_tokenized_cache: "data/kodcode/train_tokenized"
+    seed: 42
+    eval_holdout_size: 500
+    max_seq_length: 1024
+    max_new_tokens: 512
+    learning_rate: 1e-3
+    max_steps: 400
+    per_device_train_batch_size: 16
+    per_device_eval_batch_size: 16
+    total_batch_size: 128
+    warmup_steps: 100
+    weight_decay: 0.01
+    eval_steps: 200
+    save_steps: 500
+    max_eval_samples: 250
+    run_name_postfix: "kodcode_1024_depth8_baseline"
+    project_name: "posttraining-finetune-kodcode-baseline"
+
+  - RUN_TAG: "finetune_llama_kodcode_baseline_1024_depth8_lr3e-4"
+    model_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+    tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+    from_pretrained: "True"
+    proper_scaling: "False"
+    task: "kodcode"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    train_tokenized_cache: "data/kodcode/train_tokenized"
+    seed: 42
+    eval_holdout_size: 500
+    max_seq_length: 1024
+    max_new_tokens: 512
+    learning_rate: 3e-4
+    max_steps: 400
+    per_device_train_batch_size: 16
+    per_device_eval_batch_size: 16
+    total_batch_size: 128
+    warmup_steps: 100
+    weight_decay: 0.01
+    eval_steps: 200
+    save_steps: 500
+    max_eval_samples: 250
+    run_name_postfix: "kodcode_1024_depth8_baseline"
+    project_name: "posttraining-finetune-kodcode-baseline"
+
+  - RUN_TAG: "finetune_llama_kodcode_baseline_1024_depth8_lr1e-4"
+    model_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+    tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+    from_pretrained: "True"
+    proper_scaling: "False"
+    task: "kodcode"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    train_tokenized_cache: "data/kodcode/train_tokenized"
+    seed: 42
+    eval_holdout_size: 500
+    max_seq_length: 1024
+    max_new_tokens: 512
+    learning_rate: 1e-4
+    max_steps: 400
+    per_device_train_batch_size: 16
+    per_device_eval_batch_size: 16
+    total_batch_size: 128
+    warmup_steps: 100
+    weight_decay: 0.01
+    eval_steps: 200
+    save_steps: 500
+    max_eval_samples: 250
+    run_name_postfix: "kodcode_1024_depth8_baseline"
+    project_name: "posttraining-finetune-kodcode-baseline"

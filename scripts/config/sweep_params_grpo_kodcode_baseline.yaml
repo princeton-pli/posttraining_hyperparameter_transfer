@@ -1,0 +1,202 @@
+# GRPO coding sweep on BASELINE (proper_scaling=False) SFT checkpoints
+# (standard parameterization, no CompleteP rescaling):
+# KodCode/KodCode-Light-RL-10K, easy-difficulty rows only (6601/10000).
+# Usage: SWEEP_PARAMS_YAML=scripts/config/sweep_params_grpo_kodcode_baseline.yaml ./scripts/submit_grpo.sh
+#
+# Mirrors sweep_params_grpo_kodcode.yaml (same data, reward and batch geometry)
+# but starts from the baseline SFT checkpoints produced by
+# sweep_params_finetune_kodcode_baseline.yaml.
+#
+# proper_scaling is forced False so GRPO stays in standard parameterization
+# (the checkpoint configs already record proper_scaling=false; the explicit
+# override guards against accidental rescaling).
+#
+# SFT checkpoints, the best of the {1e-4, 3e-4, 1e-3} grid on final eval loss
+# (note the widths pick different lrs):
+#   512:  SFT lr 1e-3 — eval loss 0.947 (vs 1.017 @ 3e-4, 1.314 @ 1e-4)
+#   1024: SFT lr 3e-4 — eval loss 0.886 (vs 0.906 @ 1e-3, 1.011 @ 1e-4)
+#
+# The train_tokenized cache is shared with the scaled sweep — all checkpoints
+# carry byte-identical tokenizers.
+#
+# Eval-holdout alignment with the SFT stage (no cross-contamination): the
+# 500-example holdout here is the SAME 500 rows the finetune sweeps hold out.
+# This relies on three invariants — keep them in sync:
+#   - eval_holdout_size: 500 in both yamls,
+#   - the holdout split seed is fixed at 42 in both pipelines
+#     (finetune._SPLIT_SEED / train_grpo._SPLIT_SEED), independent of the
+#     training `seed` below,
+#   - filter_prompt_length: False, so the pre-split row set is the identical
+#     6601 easy rows finetune.py splits (the filter would drop 3 long prompts
+#     and completely reshuffle the split).
+#
+# SWEEP COMPLETE. The lr grid {1e-5, 5e-5, 1e-4, 5e-4} has finished at both
+# widths; every run is commented out with its late reward (mean of the last two
+# evals), so resubmitting this file launches nothing. Results, from
+# results/grpo_kodcode_lr_transfer/summary.csv: width 512 peaks at 1e-4 while
+# width 1024 peaks a factor of two lower at 5e-5 and is already unstable at
+# 1e-4 — the optimum does NOT transfer across width here, unlike the CompleteP
+# sweep where both widths peak at 1e-4. 5e-4 collapses to zero reward at both
+# widths. Uncomment a block to rerun it.
+
+runs: []
+
+  # ===========================================================================
+  # width 512 / depth 8 (baseline) — GRPO on the kodcode lr1e-3 SFT checkpoint
+  # ===========================================================================
+
+  # - RUN_TAG: "grpo_kodcode_sft_512_depth8_baseline_lr1e-5"   # done: late eval reward 0.138
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4_KodCode-Light-RL-10K_lr1e-3_kodcode_512_depth8_baseline"
+  #   proper_scaling: "False"
+  #   dataset_name: "KodCode/KodCode-Light-RL-10K"
+  #   reward_mode: "auto"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+  #   seed: 42
+  #   learning_rate: 1e-5
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   filter_prompt_length: "False"
+  #   max_prompt_length: 1024
+  #   max_completion_length: 512
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "kodcode_sft_512_depth8_baseline_lr1e-5"
+  #   project_name: "posttraining-grpo-kodcode-baseline"
+
+  # - RUN_TAG: "grpo_kodcode_sft_512_depth8_baseline_lr5e-5"   # done: late eval reward 0.175
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4_KodCode-Light-RL-10K_lr1e-3_kodcode_512_depth8_baseline"
+  #   proper_scaling: "False"
+  #   dataset_name: "KodCode/KodCode-Light-RL-10K"
+  #   reward_mode: "auto"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+  #   seed: 42
+  #   learning_rate: 5e-5
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   filter_prompt_length: "False"
+  #   max_prompt_length: 1024
+  #   max_completion_length: 512
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "kodcode_sft_512_depth8_baseline_lr5e-5"
+  #   project_name: "posttraining-grpo-kodcode-baseline"
+
+  # - RUN_TAG: "grpo_kodcode_sft_512_depth8_baseline_lr1e-4"   # done: late eval reward 0.202 (best at this width)
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4_KodCode-Light-RL-10K_lr1e-3_kodcode_512_depth8_baseline"
+  #   proper_scaling: "False"
+  #   dataset_name: "KodCode/KodCode-Light-RL-10K"
+  #   reward_mode: "auto"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+  #   seed: 42
+  #   learning_rate: 1e-4
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   filter_prompt_length: "False"
+  #   max_prompt_length: 1024
+  #   max_completion_length: 512
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "kodcode_sft_512_depth8_baseline_lr1e-4"
+  #   project_name: "posttraining-grpo-kodcode-baseline"
+
+  # - RUN_TAG: "grpo_kodcode_sft_512_depth8_baseline_lr5e-4"   # done: collapsed, late eval reward 0.000
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4_KodCode-Light-RL-10K_lr1e-3_kodcode_512_depth8_baseline"
+  #   proper_scaling: "False"
+  #   dataset_name: "KodCode/KodCode-Light-RL-10K"
+  #   reward_mode: "auto"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+  #   seed: 42
+  #   learning_rate: 5e-4
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   filter_prompt_length: "False"
+  #   max_prompt_length: 1024
+  #   max_completion_length: 512
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "kodcode_sft_512_depth8_baseline_lr5e-4"
+  #   project_name: "posttraining-grpo-kodcode-baseline"
+
+  # ===========================================================================
+  # width 1024 / depth 8 (baseline) — GRPO on the kodcode lr3e-4 SFT checkpoint
+  # ===========================================================================
+
+  # - RUN_TAG: "grpo_kodcode_sft_1024_depth8_baseline_lr1e-5"  # done: late eval reward 0.109
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4_KodCode-Light-RL-10K_lr3e-4_kodcode_1024_depth8_baseline"
+  #   proper_scaling: "False"
+  #   dataset_name: "KodCode/KodCode-Light-RL-10K"
+  #   reward_mode: "auto"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+  #   seed: 42
+  #   learning_rate: 1e-5
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   filter_prompt_length: "False"
+  #   max_prompt_length: 1024
+  #   max_completion_length: 512
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "kodcode_sft_1024_depth8_baseline_lr1e-5"
+  #   project_name: "posttraining-grpo-kodcode-baseline"
+
+  # - RUN_TAG: "grpo_kodcode_sft_1024_depth8_baseline_lr5e-5"  # done: late eval reward 0.187 (best at this width)
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4_KodCode-Light-RL-10K_lr3e-4_kodcode_1024_depth8_baseline"
+  #   proper_scaling: "False"
+  #   dataset_name: "KodCode/KodCode-Light-RL-10K"
+  #   reward_mode: "auto"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+  #   seed: 42
+  #   learning_rate: 5e-5
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   filter_prompt_length: "False"
+  #   max_prompt_length: 1024
+  #   max_completion_length: 512
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "kodcode_sft_1024_depth8_baseline_lr5e-5"
+  #   project_name: "posttraining-grpo-kodcode-baseline"
+
+  # - RUN_TAG: "grpo_kodcode_sft_1024_depth8_baseline_lr1e-4"  # done: late eval reward 0.086 (dipped to 0.023 mid-run)
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4_KodCode-Light-RL-10K_lr3e-4_kodcode_1024_depth8_baseline"
+  #   proper_scaling: "False"
+  #   dataset_name: "KodCode/KodCode-Light-RL-10K"
+  #   reward_mode: "auto"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+  #   seed: 42
+  #   learning_rate: 1e-4
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   filter_prompt_length: "False"
+  #   max_prompt_length: 1024
+  #   max_completion_length: 512
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "kodcode_sft_1024_depth8_baseline_lr1e-4"
+  #   project_name: "posttraining-grpo-kodcode-baseline"
+
+  # - RUN_TAG: "grpo_kodcode_sft_1024_depth8_baseline_lr5e-4"  # done: collapsed, late eval reward 0.000
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4_KodCode-Light-RL-10K_lr3e-4_kodcode_1024_depth8_baseline"
+  #   proper_scaling: "False"
+  #   dataset_name: "KodCode/KodCode-Light-RL-10K"
+  #   reward_mode: "auto"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+  #   seed: 42
+  #   learning_rate: 5e-4
+  #   max_steps: 1000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 16
+  #   total_batch_size: 128
+  #   filter_prompt_length: "False"
+  #   max_prompt_length: 1024
+  #   max_completion_length: 512
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "kodcode_sft_1024_depth8_baseline_lr5e-4"
+  #   project_name: "posttraining-grpo-kodcode-baseline"
