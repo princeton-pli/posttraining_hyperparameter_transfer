@@ -16,57 +16,57 @@ runs:
   # width 256, depth 4 (CompleteP defaults: proper_scaling, base_hidden_size=512)
   # ---------------------------------------------------------------------------
   # tag used to be: pretrain_llama_200k_fineweb_lr5e-4_512_depth8
-  - RUN_TAG: "pretrain_llama_baseline_9650steps_fineweb_lr5e-4_512_depth8"
-    model_name_or_path: "llama"
-    from_pretrained: "False"
-    data_mode: "text"
-    text_column: "text"
-    dataset_name: "HuggingFaceFW/fineweb-edu"
-    dataset_config: "sample-10BT"
-    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/fineweb-edu-sample10BT-llama3.2-1B"
-    max_seq_length: 2048
-    learning_rate: 5e-4
-    max_steps: 9650
-    per_device_train_batch_size: 8
-    total_batch_size: 256
-    warmup_steps: 500
-    proper_scaling: "False"
-    weight_decay: 0.1
-    save_steps: 1000
-    eval_steps: 1000
-    eval_holdout_size: 1000
-    set_hidden_size: 512
-    set_num_hidden_layers: 8
-    run_name_postfix: "512_depth8_baseline_9650steps_fineweb_lr5e-4"
-    project_name: "posttraining-baseline"
+  # - RUN_TAG: "pretrain_llama_baseline_9650steps_fineweb_lr5e-4_512_depth8"
+  #   model_name_or_path: "llama"
+  #   from_pretrained: "False"
+  #   data_mode: "text"
+  #   text_column: "text"
+  #   dataset_name: "HuggingFaceFW/fineweb-edu"
+  #   dataset_config: "sample-10BT"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/fineweb-edu-sample10BT-llama3.2-1B"
+  #   max_seq_length: 2048
+  #   learning_rate: 5e-4
+  #   max_steps: 9650
+  #   per_device_train_batch_size: 8
+  #   total_batch_size: 256
+  #   warmup_steps: 500
+  #   proper_scaling: "False"
+  #   weight_decay: 0.1
+  #   save_steps: 1000
+  #   eval_steps: 1000
+  #   eval_holdout_size: 1000
+  #   set_hidden_size: 512
+  #   set_num_hidden_layers: 8
+  #   run_name_postfix: "512_depth8_baseline_9650steps_fineweb_lr5e-4"
+  #   project_name: "posttraining-baseline"
 
   # # ---------------------------------------------------------------------------
   # # width 1024, depth 8
   # # ---------------------------------------------------------------------------
   # tag used to be: pretrain_llama_200k_fineweb_lr5e-4_1024_depth8
-  - RUN_TAG: "pretrain_llama_baseline_19301steps_fineweb_lr5e-4_1024_depth8"
-    model_name_or_path: "llama"
-    from_pretrained: "False"
-    data_mode: "text"
-    text_column: "text"
-    dataset_name: "HuggingFaceFW/fineweb-edu"
-    dataset_config: "sample-10BT"
-    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/fineweb-edu-sample10BT-llama3.2-1B"
-    max_seq_length: 2048
-    learning_rate: 5e-4
-    max_steps: 19301
-    per_device_train_batch_size: 8
-    total_batch_size: 256
-    warmup_steps: 500
-    proper_scaling: "False"
-    weight_decay: 0.1
-    save_steps: 1000
-    eval_steps: 1000
-    eval_holdout_size: 1000
-    set_hidden_size: 1024
-    set_num_hidden_layers: 8
-    run_name_postfix: "1024_depth8_baseline_19301steps_fineweb_lr5e-4"
-    project_name: "posttraining-baseline"
+  # - RUN_TAG: "pretrain_llama_baseline_19301steps_fineweb_lr5e-4_1024_depth8"
+  #   model_name_or_path: "llama"
+  #   from_pretrained: "False"
+  #   data_mode: "text"
+  #   text_column: "text"
+  #   dataset_name: "HuggingFaceFW/fineweb-edu"
+  #   dataset_config: "sample-10BT"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/fineweb-edu-sample10BT-llama3.2-1B"
+  #   max_seq_length: 2048
+  #   learning_rate: 5e-4
+  #   max_steps: 19301
+  #   per_device_train_batch_size: 8
+  #   total_batch_size: 256
+  #   warmup_steps: 500
+  #   proper_scaling: "False"
+  #   weight_decay: 0.1
+  #   save_steps: 1000
+  #   eval_steps: 1000
+  #   eval_holdout_size: 1000
+  #   set_hidden_size: 1024
+  #   set_num_hidden_layers: 8
+  #   run_name_postfix: "1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+  #   project_name: "posttraining-baseline"
 
   # ---------------------------------------------------------------------------
   # width 1024, depth 8
@@ -264,3 +264,78 @@ runs:
   #   run_name_postfix: "2048_depth16_200k_fineweb_wd_lr5e-4"
   #   project_name: "posttraining"
     
+  # ---------------------------------------------------------------------------
+  # width 2048, depth 8 / 12 / 16 — baseline (proper_scaling False), lr 5e-4
+  # max_steps / batch size taken from sweep_params_pretrain_fineweb.yaml; flat weight_decay 0.1
+  # ---------------------------------------------------------------------------
+  - RUN_TAG: "pretrain_llama_baseline_38601steps_fineweb_lr5e-4_2048_depth8"
+    model_name_or_path: "llama"
+    from_pretrained: "False"
+    data_mode: "text"
+    text_column: "text"
+    dataset_name: "HuggingFaceFW/fineweb-edu"
+    dataset_config: "sample-10BT"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/fineweb-edu-sample10BT-llama3.2-1B"
+    max_seq_length: 2048
+    learning_rate: 5e-4
+    max_steps: 38601
+    per_device_train_batch_size: 4
+    total_batch_size: 256
+    warmup_steps: 500
+    proper_scaling: "False"
+    weight_decay: 0.1
+    save_steps: 1000
+    eval_steps: 1000
+    eval_holdout_size: 1000
+    set_hidden_size: 2048
+    set_num_hidden_layers: 8
+    run_name_postfix: "2048_depth8_baseline_38601steps_fineweb_lr5e-4"
+    project_name: "posttraining-baseline"
+
+  - RUN_TAG: "pretrain_llama_baseline_47882steps_fineweb_lr5e-4_2048_depth12"
+    model_name_or_path: "llama"
+    from_pretrained: "False"
+    data_mode: "text"
+    text_column: "text"
+    dataset_name: "HuggingFaceFW/fineweb-edu"
+    dataset_config: "sample-10BT"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/fineweb-edu-sample10BT-llama3.2-1B"
+    max_seq_length: 2048
+    learning_rate: 5e-4
+    max_steps: 47882
+    per_device_train_batch_size: 4
+    total_batch_size: 256
+    warmup_steps: 500
+    proper_scaling: "False"
+    weight_decay: 0.1
+    save_steps: 1000
+    eval_steps: 1000
+    eval_holdout_size: 1000
+    set_hidden_size: 2048
+    set_num_hidden_layers: 12
+    run_name_postfix: "2048_depth12_baseline_47882steps_fineweb_lr5e-4"
+    project_name: "posttraining-baseline"
+
+  - RUN_TAG: "pretrain_llama_baseline_57163steps_fineweb_lr5e-4_2048_depth16"
+    model_name_or_path: "llama"
+    from_pretrained: "False"
+    data_mode: "text"
+    text_column: "text"
+    dataset_name: "HuggingFaceFW/fineweb-edu"
+    dataset_config: "sample-10BT"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/fineweb-edu-sample10BT-llama3.2-1B"
+    max_seq_length: 2048
+    learning_rate: 5e-4
+    max_steps: 57163
+    per_device_train_batch_size: 4
+    total_batch_size: 256
+    warmup_steps: 500
+    proper_scaling: "False"
+    weight_decay: 0.1
+    save_steps: 1000
+    eval_steps: 1000
+    eval_holdout_size: 1000
+    set_hidden_size: 2048
+    set_num_hidden_layers: 16
+    run_name_postfix: "2048_depth16_baseline_57163steps_fineweb_lr5e-4"
+    project_name: "posttraining-baseline"
