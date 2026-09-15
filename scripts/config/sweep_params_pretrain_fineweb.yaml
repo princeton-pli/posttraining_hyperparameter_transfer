@@ -273,7 +273,7 @@ runs:
   # ---------------------------------------------------------------------------
   # width 2048, depth 8 / 12 / 16 — lr 1e-3 (same as the 5e-4 runs above otherwise)
   # ---------------------------------------------------------------------------
-  - RUN_TAG: "pretrain_llama_200k_fineweb_wd_lr1e-3_2048_depth8"
+  - RUN_TAG: "pretrain_llama_47k_fineweb_wd_lr3e-3_2048_depth8"
     model_name_or_path: "llama"
     from_pretrained: "False"
     proper_scaling: "True"
@@ -283,7 +283,7 @@ runs:
     dataset_config: "sample-10BT"
     train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/fineweb-edu-sample10BT-llama3.2-1B"
     max_seq_length: 2048
-    learning_rate: 1e-3
+    learning_rate: 3e-3
     max_steps: 38601
     per_device_train_batch_size: 4
     total_batch_size: 256
@@ -294,10 +294,10 @@ runs:
     eval_holdout_size: 1000
     set_hidden_size: 2048
     set_num_hidden_layers: 8
-    run_name_postfix: "2048_depth8_200k_fineweb_wd_lr1e-3"
+    run_name_postfix: "2048_depth8_47k_fineweb_wd_lr3e-3"
     project_name: "posttraining"
 
-  - RUN_TAG: "pretrain_llama_200k_fineweb_wd_lr1e-3_2048_depth12"
+  - RUN_TAG: "pretrain_llama_47k_fineweb_wd_lr3e-3_2048_depth12"
     model_name_or_path: "llama"
     from_pretrained: "False"
     proper_scaling: "True"
@@ -307,7 +307,7 @@ runs:
     dataset_config: "sample-10BT"
     train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/fineweb-edu-sample10BT-llama3.2-1B"
     max_seq_length: 2048
-    learning_rate: 1e-3
+    learning_rate: 3e-3
     max_steps: 47882
     per_device_train_batch_size: 4
     total_batch_size: 256
@@ -318,10 +318,10 @@ runs:
     eval_holdout_size: 1000
     set_hidden_size: 2048
     set_num_hidden_layers: 12
-    run_name_postfix: "2048_depth12_200k_fineweb_wd_lr1e-3"
+    run_name_postfix: "2048_depth12_47k_fineweb_wd_lr3e-3"
     project_name: "posttraining"
 
-  - RUN_TAG: "pretrain_llama_200k_fineweb_wd_lr1e-3_2048_depth16"
+  - RUN_TAG: "pretrain_llama_57k_fineweb_wd_lr3e-3_2048_depth16"
     model_name_or_path: "llama"
     from_pretrained: "False"
     proper_scaling: "True"
@@ -331,7 +331,7 @@ runs:
     dataset_config: "sample-10BT"
     train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/fineweb-edu-sample10BT-llama3.2-1B"
     max_seq_length: 2048
-    learning_rate: 1e-3
+    learning_rate: 3e-3
     max_steps: 57163
     per_device_train_batch_size: 4
     total_batch_size: 256
@@ -342,5 +342,5 @@ runs:
     eval_holdout_size: 1000
     set_hidden_size: 2048
     set_num_hidden_layers: 16
-    run_name_postfix: "2048_depth16_200k_fineweb_wd_lr1e-3"
+    run_name_postfix: "2048_depth16_57k_fineweb_wd_lr3e-3"
     project_name: "posttraining"

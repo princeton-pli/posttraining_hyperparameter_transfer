@@ -23,12 +23,37 @@
 #   1024: eval loss 0.161, exact match 0.619
 #
 # GRPO lr grid per width, everything else held fixed, so the sweep measures
-# GRPO-stage lr transfer across width. The first pass {1e-5, 5e-5, 1e-4} has
-# completed and final eval reward rose monotonically all the way to the 1e-4
-# edge at both widths (see results/grpo_wikisql_lr_transfer/summary.csv), so the
-# grid is extended upward with {5e-4, 1e-3} to bracket the optimum. Completed
-# runs are commented out with their final reward, so resubmitting this file
-# launches only the new learning rates.
+# GRPO-stage lr transfer across width. The decade grid {1e-5, 5e-5, 1e-4, 5e-4,
+# 1e-3} has finished at both widths (see
+# results/grpo_wikisql_lr_transfer/summary.csv, late reward = mean of the last
+# two evals): width 512 peaks at 1e-4 (0.626) and width 1024 at 1e-4 (0.662),
+# both rising monotonically up to 1e-4. 5e-4 is well past the peak at 512
+# (0.380) and collapses to zero at 1024; 1e-3 collapses at both widths.
+#
+# ACTIVE: a power-of-two refinement of the decade grid at both widths, covering
+# every power of two in [2^-15, 2^-11] — none of them has been run under
+# CompleteP yet (the baseline arm ran 2^-15, 2^-14, 2^-12, 2^-11; 2^-13 is new
+# to both arms):
+#   2^-15 = 0.000030517578125   (~3.05e-5, between 1e-5 and 5e-5)
+#   2^-14 = 0.00006103515625    (~6.10e-5, just above 5e-5)
+#   2^-13 = 0.0001220703125     (~1.22e-4, just above the 1e-4 peak)
+#   2^-12 = 0.000244140625      (~2.44e-4, between the peak and the degraded 5e-4)
+#   2^-11 = 0.00048828125       (~4.88e-4, a near-duplicate of 5e-4, 2.4% below)
+# Same 3000 steps and batch geometry as the decade grid, so the new points drop
+# straight onto the existing curves.
+#
+# learning_rate is QUOTED so the exact decimal reaches the run name. Unquoted,
+# YAML parses it as a float and python's str() switches to scientific notation
+# below 1e-4, which would name the 2^-14 run lr6.103515625e-05; quoting keeps
+# the literal (the numeric value is identical either way).
+#
+# Runtime: healthy wikisql runs take ~2.5h, but collapsed ones took 8.4-9.4h,
+# since a collapsed policy emits garbage out to max_completion_length and
+# generation dominates. 2^-11 sits just under the collapsed-at-1024 5e-4, so
+# budget for the slow case; it still fits the 12h slurm limit.
+#
+# Completed runs are commented out with their late reward, so resubmitting this
+# file launches only the five refinement lrs per width.
 #
 # Batch geometry: run_grpo.sh requests 2 GPUs and derives
 # gradient_accumulation_steps = total_batch_size / num_gpus /
@@ -36,6 +61,224 @@
 # (2.4-2.6h each, within the 12h slurm limit).
 
 runs:
+
+  # ===========================================================================
+  # width 512 / depth 8 — power-of-two refinement, 3000 steps
+  # ===========================================================================
+
+  - RUN_TAG: "wikisql_gen8_depth8_512_lr2pow-15"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_wikisql_lr5e-4_512_depth8"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+    learning_rate: "0.000030517578125"
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 8
+    total_batch_size: 128
+    max_prompt_length: 256
+    max_completion_length: 128
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "wikisql_gen8_depth8_512_lr0.000030517578125"
+    project_name: "posttraining-grpo-wikisql"
+
+  - RUN_TAG: "wikisql_gen8_depth8_512_lr2pow-14"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_wikisql_lr5e-4_512_depth8"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+    learning_rate: "0.00006103515625"
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 8
+    total_batch_size: 128
+    max_prompt_length: 256
+    max_completion_length: 128
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "wikisql_gen8_depth8_512_lr0.00006103515625"
+    project_name: "posttraining-grpo-wikisql"
+
+  - RUN_TAG: "wikisql_gen8_depth8_512_lr2pow-13"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_wikisql_lr5e-4_512_depth8"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+    learning_rate: "0.0001220703125"
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 8
+    total_batch_size: 128
+    max_prompt_length: 256
+    max_completion_length: 128
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "wikisql_gen8_depth8_512_lr0.0001220703125"
+    project_name: "posttraining-grpo-wikisql"
+
+  - RUN_TAG: "wikisql_gen8_depth8_512_lr2pow-12"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_wikisql_lr5e-4_512_depth8"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+    learning_rate: "0.000244140625"
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 8
+    total_batch_size: 128
+    max_prompt_length: 256
+    max_completion_length: 128
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "wikisql_gen8_depth8_512_lr0.000244140625"
+    project_name: "posttraining-grpo-wikisql"
+
+  - RUN_TAG: "wikisql_gen8_depth8_512_lr2pow-11"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_wikisql_lr5e-4_512_depth8"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+    learning_rate: "0.00048828125"
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 8
+    total_batch_size: 128
+    max_prompt_length: 256
+    max_completion_length: 128
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "wikisql_gen8_depth8_512_lr0.00048828125"
+    project_name: "posttraining-grpo-wikisql"
+
+  # ===========================================================================
+  # width 1024 / depth 8 — power-of-two refinement, 3000 steps
+  # ===========================================================================
+
+  - RUN_TAG: "wikisql_gen8_depth8_1024_lr2pow-15"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3_wikisql_lr5e-4_1024_depth8"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+    learning_rate: "0.000030517578125"
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 8
+    total_batch_size: 128
+    max_prompt_length: 256
+    max_completion_length: 128
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "wikisql_gen8_depth8_1024_lr0.000030517578125"
+    project_name: "posttraining-grpo-wikisql"
+
+  - RUN_TAG: "wikisql_gen8_depth8_1024_lr2pow-14"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3_wikisql_lr5e-4_1024_depth8"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+    learning_rate: "0.00006103515625"
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 8
+    total_batch_size: 128
+    max_prompt_length: 256
+    max_completion_length: 128
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "wikisql_gen8_depth8_1024_lr0.00006103515625"
+    project_name: "posttraining-grpo-wikisql"
+
+  - RUN_TAG: "wikisql_gen8_depth8_1024_lr2pow-13"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3_wikisql_lr5e-4_1024_depth8"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+    learning_rate: "0.0001220703125"
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 8
+    total_batch_size: 128
+    max_prompt_length: 256
+    max_completion_length: 128
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "wikisql_gen8_depth8_1024_lr0.0001220703125"
+    project_name: "posttraining-grpo-wikisql"
+
+  - RUN_TAG: "wikisql_gen8_depth8_1024_lr2pow-12"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3_wikisql_lr5e-4_1024_depth8"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+    learning_rate: "0.000244140625"
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 8
+    total_batch_size: 128
+    max_prompt_length: 256
+    max_completion_length: 128
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "wikisql_gen8_depth8_1024_lr0.000244140625"
+    project_name: "posttraining-grpo-wikisql"
+
+  - RUN_TAG: "wikisql_gen8_depth8_1024_lr2pow-11"
+    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3_wikisql_lr5e-4_1024_depth8"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+    learning_rate: "0.00048828125"
+    max_steps: 3000
+    num_generations: 8
+    per_device_train_batch_size: 8
+    total_batch_size: 128
+    max_prompt_length: 256
+    max_completion_length: 128
+    eval_steps: 400
+    save_steps: 500
+    run_name_postfix: "wikisql_gen8_depth8_1024_lr0.00048828125"
+    project_name: "posttraining-grpo-wikisql"
 
   # ===========================================================================
   # width 512 / depth 8 — GRPO on the wikisql lr5e-4 SFT checkpoint
@@ -104,47 +347,47 @@ runs:
   #   run_name_postfix: "wikisql_gen8_depth8_512_lr1e-4"
   #   project_name: "posttraining-grpo-wikisql"
 
-  - RUN_TAG: "wikisql_gen8_depth8_512_lr5e-4"
-    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_wikisql_lr5e-4_512_depth8"
-    proper_scaling: "True"
-    task: "wikisql"
-    dataset_name: "Salesforce/wikisql"
-    dataset_path: "data/wikisql/train"
-    eval_dataset_path: "data/wikisql/validation"
-    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
-    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
-    learning_rate: 5e-4
-    max_steps: 3000
-    num_generations: 8
-    per_device_train_batch_size: 8
-    total_batch_size: 128
-    max_prompt_length: 256
-    max_completion_length: 128
-    eval_steps: 400
-    save_steps: 500
-    run_name_postfix: "wikisql_gen8_depth8_512_lr5e-4"
-    project_name: "posttraining-grpo-wikisql"
+  # - RUN_TAG: "wikisql_gen8_depth8_512_lr5e-4"     # done: late reward 0.380 (well past the peak)
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_wikisql_lr5e-4_512_depth8"
+  #   proper_scaling: "True"
+  #   task: "wikisql"
+  #   dataset_name: "Salesforce/wikisql"
+  #   dataset_path: "data/wikisql/train"
+  #   eval_dataset_path: "data/wikisql/validation"
+  #   train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+  #   eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+  #   learning_rate: 5e-4
+  #   max_steps: 3000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 8
+  #   total_batch_size: 128
+  #   max_prompt_length: 256
+  #   max_completion_length: 128
+  #   eval_steps: 400
+  #   save_steps: 500
+  #   run_name_postfix: "wikisql_gen8_depth8_512_lr5e-4"
+  #   project_name: "posttraining-grpo-wikisql"
 
-  - RUN_TAG: "wikisql_gen8_depth8_512_lr1e-3"
-    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_wikisql_lr5e-4_512_depth8"
-    proper_scaling: "True"
-    task: "wikisql"
-    dataset_name: "Salesforce/wikisql"
-    dataset_path: "data/wikisql/train"
-    eval_dataset_path: "data/wikisql/validation"
-    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
-    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
-    learning_rate: 1e-3
-    max_steps: 3000
-    num_generations: 8
-    per_device_train_batch_size: 8
-    total_batch_size: 128
-    max_prompt_length: 256
-    max_completion_length: 128
-    eval_steps: 400
-    save_steps: 500
-    run_name_postfix: "wikisql_gen8_depth8_512_lr1e-3"
-    project_name: "posttraining-grpo-wikisql"
+  # - RUN_TAG: "wikisql_gen8_depth8_512_lr1e-3"     # done: late reward 0.000 (collapsed)
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3_wikisql_lr5e-4_512_depth8"
+  #   proper_scaling: "True"
+  #   task: "wikisql"
+  #   dataset_name: "Salesforce/wikisql"
+  #   dataset_path: "data/wikisql/train"
+  #   eval_dataset_path: "data/wikisql/validation"
+  #   train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+  #   eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+  #   learning_rate: 1e-3
+  #   max_steps: 3000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 8
+  #   total_batch_size: 128
+  #   max_prompt_length: 256
+  #   max_completion_length: 128
+  #   eval_steps: 400
+  #   save_steps: 500
+  #   run_name_postfix: "wikisql_gen8_depth8_512_lr1e-3"
+  #   project_name: "posttraining-grpo-wikisql"
 
   # ===========================================================================
   # width 1024 / depth 8 — GRPO on the wikisql lr5e-4 SFT checkpoint
@@ -213,44 +456,44 @@ runs:
   #   run_name_postfix: "wikisql_gen8_depth8_1024_lr1e-4"
   #   project_name: "posttraining-grpo-wikisql"
 
-  - RUN_TAG: "wikisql_gen8_depth8_1024_lr5e-4"
-    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3_wikisql_lr5e-4_1024_depth8"
-    proper_scaling: "True"
-    task: "wikisql"
-    dataset_name: "Salesforce/wikisql"
-    dataset_path: "data/wikisql/train"
-    eval_dataset_path: "data/wikisql/validation"
-    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
-    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
-    learning_rate: 5e-4
-    max_steps: 3000
-    num_generations: 8
-    per_device_train_batch_size: 8
-    total_batch_size: 128
-    max_prompt_length: 256
-    max_completion_length: 128
-    eval_steps: 400
-    save_steps: 500
-    run_name_postfix: "wikisql_gen8_depth8_1024_lr5e-4"
-    project_name: "posttraining-grpo-wikisql"
+  # - RUN_TAG: "wikisql_gen8_depth8_1024_lr5e-4"    # done: late reward 0.000 (collapsed)
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3_wikisql_lr5e-4_1024_depth8"
+  #   proper_scaling: "True"
+  #   task: "wikisql"
+  #   dataset_name: "Salesforce/wikisql"
+  #   dataset_path: "data/wikisql/train"
+  #   eval_dataset_path: "data/wikisql/validation"
+  #   train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+  #   eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+  #   learning_rate: 5e-4
+  #   max_steps: 3000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 8
+  #   total_batch_size: 128
+  #   max_prompt_length: 256
+  #   max_completion_length: 128
+  #   eval_steps: 400
+  #   save_steps: 500
+  #   run_name_postfix: "wikisql_gen8_depth8_1024_lr5e-4"
+  #   project_name: "posttraining-grpo-wikisql"
 
-  - RUN_TAG: "wikisql_gen8_depth8_1024_lr1e-3"
-    model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3_wikisql_lr5e-4_1024_depth8"
-    proper_scaling: "True"
-    task: "wikisql"
-    dataset_name: "Salesforce/wikisql"
-    dataset_path: "data/wikisql/train"
-    eval_dataset_path: "data/wikisql/validation"
-    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
-    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
-    learning_rate: 1e-3
-    max_steps: 3000
-    num_generations: 8
-    per_device_train_batch_size: 8
-    total_batch_size: 128
-    max_prompt_length: 256
-    max_completion_length: 128
-    eval_steps: 400
-    save_steps: 500
-    run_name_postfix: "wikisql_gen8_depth8_1024_lr1e-3"
-    project_name: "posttraining-grpo-wikisql"
+  # - RUN_TAG: "wikisql_gen8_depth8_1024_lr1e-3"    # done: late reward 0.003 (collapsed)
+  #   model_name_or_path: "outputs/finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3_wikisql_lr5e-4_1024_depth8"
+  #   proper_scaling: "True"
+  #   task: "wikisql"
+  #   dataset_name: "Salesforce/wikisql"
+  #   dataset_path: "data/wikisql/train"
+  #   eval_dataset_path: "data/wikisql/validation"
+  #   train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+  #   eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+  #   learning_rate: 1e-3
+  #   max_steps: 3000
+  #   num_generations: 8
+  #   per_device_train_batch_size: 8
+  #   total_batch_size: 128
+  #   max_prompt_length: 256
+  #   max_completion_length: 128
+  #   eval_steps: 400
+  #   save_steps: 500
+  #   run_name_postfix: "wikisql_gen8_depth8_1024_lr1e-3"
+  #   project_name: "posttraining-grpo-wikisql"

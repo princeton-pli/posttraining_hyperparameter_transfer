@@ -43,10 +43,11 @@ TASKS = {
         "title": "WikiSQL",
         "reward_label": "Eval reward (SQL exact match)",
         "output_dir": "results/grpo_wikisql_lr_transfer",
-        "lrs": ["1e-5", "5e-5", "1e-4", "5e-4", "1e-3"],
-        # The baseline arm adds a power-of-two refinement (2^-15, 2^-14, 2^-12,
-        # 2^-11) that brackets the collapse boundary. These lrs were never run
-        # under CompleteP, hence the per-parameterization grid.
+        # Both arms add a power-of-two refinement on top of the decade grid. The
+        # CompleteP arm ran every power in 2^-15 .. 2^-11; the baseline arm ran
+        # 2^-15, 2^-14, 2^-12, 2^-11 (no 2^-13), hence the per-parameterization grid.
+        "lrs": ["1e-5", "0.000030517578125", "5e-5", "0.00006103515625", "1e-4",
+                "0.0001220703125", "0.000244140625", "0.00048828125", "5e-4", "1e-3"],
         "lrs_by_param": {
             "baseline": ["1e-5", "0.000030517578125", "5e-5", "0.00006103515625",
                          "1e-4", "0.000244140625", "0.00048828125", "5e-4", "1e-3"],
@@ -80,7 +81,11 @@ TASKS = {
         "title": "GSM8k-Aug",
         "reward_label": "Eval reward (answer exact match)",
         "output_dir": "results/grpo_gsm8k_aug_lr_transfer",
-        "lrs": ["1e-5", "2.5e-5", "5e-5", "7.5e-5", "1e-4"],
+        # Decade grid plus the power-of-two refinement (2^-15 .. 2^-9) run at both
+        # parameterizations.
+        "lrs": ["1e-5", "2.5e-5", "0.000030517578125", "5e-5", "0.00006103515625", "7.5e-5",
+                "1e-4", "0.0001220703125", "0.000244140625", "0.00048828125",
+                "0.0009765625", "0.001953125"],
         "runs": {
             "completep": {
                 512: ("grpo_finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
@@ -107,7 +112,11 @@ TASKS = {
         "title": "KodCode",
         "reward_label": "Eval reward (unit-test pass rate)",
         "output_dir": "results/grpo_kodcode_lr_transfer",
-        "lrs": ["1e-5", "5e-5", "1e-4", "5e-4"],
+        # Decade grid plus the power-of-two refinement (2^-15 .. 2^-9) run at both
+        # parameterizations.
+        "lrs": ["1e-5", "0.000030517578125", "5e-5", "0.00006103515625", "1e-4",
+                "0.0001220703125", "0.000244140625", "0.00048828125", "5e-4",
+                "0.0009765625", "0.001953125"],
         "runs": {
             "completep": {
                 512: ("grpo_finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
@@ -135,7 +144,12 @@ TASKS = {
         "title": "instruction following",
         "reward_label": "Eval reward (constraints satisfied)",
         "output_dir": "results/grpo_if_lr_transfer",
-        "lrs": ["1e-5", "5e-5", "1e-4", "5e-4"],
+        # The 1000-step series carries a power-of-two refinement (2^-15 .. 2^-10)
+        # on top of the decade grid, at both parameterizations; the 1500-step
+        # series only reran the two best decade lrs.
+        "lrs": ["1e-5", "0.000030517578125", "5e-5", "0.00006103515625", "1e-4",
+                "0.0001220703125", "0.000244140625", "0.00048828125", "5e-4",
+                "0.0009765625"],
         "lrs_by_series": {"1500 steps": ["5e-5", "1e-4"]},
         "runs": {
             "completep": {

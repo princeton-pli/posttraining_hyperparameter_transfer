@@ -2,6 +2,20 @@
 # Usage: ./scripts/submit_grpo.sh  (SWEEP=1 by default)
 # Each entry under 'runs' is exported as environment variables to run_grpo.sh.
 #
+# STATUS: no usable numina GRPO data exists. Every run below was killed by the
+# 12h default wall clock in run_grpo.sh. At ~25 s/step with this geometry
+# (ng>=8, 1024-token completions, total batch 128) 3000 steps needs ~21h, so
+# five of six runs died near step 350 — before the first save_steps checkpoint,
+# leaving no trainer_state.json at all. Any relaunch must pass
+# SBATCH_ARGS: "--time=48:00:00" (pli-c allows up to 3 days).
+#
+# The checkpoints referenced below are also stale: they sit on the older
+# 200k-fineweb pretrain lineage (checkpoint-78000 / checkpoint-99000) and have
+# no baseline twin. Replacements are being trained by
+# sweep_params_finetune_numina{,_baseline}.yaml on the current pretrain
+# checkpoints; repopulate this file from the best SFT lr per width once those
+# finish.
+#
 # Control keys (not passed to trainer):
 #   RUN_TAG            - override the auto-generated run name used for log dirs / job names
 #   SBATCH_ARGS        - extra sbatch flags for this run (e.g. "--gres=gpu:8 --time=24:00:00")
@@ -48,23 +62,25 @@ runs:
   #   project_name: "posttraining-grpo-math"
 
   ### 1024
-  - RUN_TAG: "grpo_numina_1024_depth8_lr5e-5"
-    model_name_or_path: "outputs/finetune_checkpoint-78000_NuminaMath-CoT_lr5e-4_1024_depth8"
-    dataset_name: "AI-MO/NuminaMath-CoT"          # -> problem/solution, config=default
-    reward_mode: "auto"                           
-    prompt_template_path: "scripts/config/prompt_templates.json"
-    prompt_template_key: "qwen_math_boxed"
-    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
-    learning_rate: 5e-5
-    max_steps: 3000
-    num_generations: 16
-    per_device_train_batch_size: 2
-    total_batch_size: 128
-    max_prompt_length: 512
-    max_completion_length: 1024
-    eval_holdout_size: 500
-    run_name_postfix: "numina_1024_depth8_lr5e-5"
-    project_name: "posttraining-grpo-math"
+  # Reached step 2316/3000 before the 12h kill — the only numina GRPO run that
+  # logged evals. Late eval reward (mean of steps 1800/2000) = 0.0751.
+  # - RUN_TAG: "grpo_numina_1024_depth8_lr5e-5"
+  #   model_name_or_path: "outputs/finetune_checkpoint-78000_NuminaMath-CoT_lr5e-4_1024_depth8"
+  #   dataset_name: "AI-MO/NuminaMath-CoT"          # -> problem/solution, config=default
+  #   reward_mode: "auto"
+  #   prompt_template_path: "scripts/config/prompt_templates.json"
+  #   prompt_template_key: "qwen_math_boxed"
+  #   train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
+  #   learning_rate: 5e-5
+  #   max_steps: 3000
+  #   num_generations: 16
+  #   per_device_train_batch_size: 2
+  #   total_batch_size: 128
+  #   max_prompt_length: 512
+  #   max_completion_length: 1024
+  #   eval_holdout_size: 500
+  #   run_name_postfix: "numina_1024_depth8_lr5e-5"
+  #   project_name: "posttraining-grpo-math"
 
   # - RUN_TAG: "grpo_numina_1024_depth8_lr5e-4"
   #   model_name_or_path: "outputs/finetune_checkpoint-78000_NuminaMath-CoT_lr5e-4_1024_depth8"
