@@ -49,111 +49,145 @@ runs:
   #   run_name_postfix: "kodcode_1024_depth8"
   #   project_name: "posttraining-finetune-kodcode"
 
-  - RUN_TAG: "finetune_llama_kodcode_1024_depth8_lr1e-4"
-    model_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
-    tokenizer_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
-    from_pretrained: "True"
-    proper_scaling: "True"
-    task: "kodcode"
-    dataset_name: "KodCode/KodCode-Light-RL-10K"
-    train_tokenized_cache: "data/kodcode/train_tokenized"
-    seed: 42
-    eval_holdout_size: 500
-    max_seq_length: 1024
-    max_new_tokens: 512
-    learning_rate: 1e-4
-    max_steps: 400
-    per_device_train_batch_size: 16
-    per_device_eval_batch_size: 16
-    total_batch_size: 128
-    warmup_steps: 100
-    weight_decay: 0.01
-    eval_steps: 200
-    save_steps: 500
-    max_eval_samples: 250
-    run_name_postfix: "kodcode_1024_depth8"
-    project_name: "posttraining-finetune-kodcode"
+  # - RUN_TAG: "finetune_llama_kodcode_1024_depth8_lr1e-4"
+  #   model_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+  #   tokenizer_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+  #   from_pretrained: "True"
+  #   proper_scaling: "True"
+  #   task: "kodcode"
+  #   dataset_name: "KodCode/KodCode-Light-RL-10K"
+  #   train_tokenized_cache: "data/kodcode/train_tokenized"
+  #   seed: 42
+  #   eval_holdout_size: 500
+  #   max_seq_length: 1024
+  #   max_new_tokens: 512
+  #   learning_rate: 1e-4
+  #   max_steps: 400
+  #   per_device_train_batch_size: 16
+  #   per_device_eval_batch_size: 16
+  #   total_batch_size: 128
+  #   warmup_steps: 100
+  #   weight_decay: 0.01
+  #   eval_steps: 200
+  #   save_steps: 500
+  #   max_eval_samples: 250
+  #   run_name_postfix: "kodcode_1024_depth8"
+  #   project_name: "posttraining-finetune-kodcode"
 
-  - RUN_TAG: "finetune_llama_kodcode_1024_depth8_lr1e-3"
-    model_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
-    tokenizer_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
-    from_pretrained: "True"
-    proper_scaling: "True"
-    task: "kodcode"
-    dataset_name: "KodCode/KodCode-Light-RL-10K"
-    train_tokenized_cache: "data/kodcode/train_tokenized"
-    seed: 42
-    eval_holdout_size: 500
-    max_seq_length: 1024
-    max_new_tokens: 512
-    learning_rate: 1e-3
-    max_steps: 400
-    per_device_train_batch_size: 16
-    per_device_eval_batch_size: 16
-    total_batch_size: 128
-    warmup_steps: 100
-    weight_decay: 0.01
-    eval_steps: 200
-    save_steps: 500
-    max_eval_samples: 250
-    run_name_postfix: "kodcode_1024_depth8"
-    project_name: "posttraining-finetune-kodcode"
+  # - RUN_TAG: "finetune_llama_kodcode_1024_depth8_lr1e-3"
+  #   model_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+  #   tokenizer_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+  #   from_pretrained: "True"
+  #   proper_scaling: "True"
+  #   task: "kodcode"
+  #   dataset_name: "KodCode/KodCode-Light-RL-10K"
+  #   train_tokenized_cache: "data/kodcode/train_tokenized"
+  #   seed: 42
+  #   eval_holdout_size: 500
+  #   max_seq_length: 1024
+  #   max_new_tokens: 512
+  #   learning_rate: 1e-3
+  #   max_steps: 400
+  #   per_device_train_batch_size: 16
+  #   per_device_eval_batch_size: 16
+  #   total_batch_size: 128
+  #   warmup_steps: 100
+  #   weight_decay: 0.01
+  #   eval_steps: 200
+  #   save_steps: 500
+  #   max_eval_samples: 250
+  #   run_name_postfix: "kodcode_1024_depth8"
+  #   project_name: "posttraining-finetune-kodcode"
 
   # Depth 8, width 512. outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3
-  - RUN_TAG: "finetune_llama_kodcode_512_depth8_lr1e-4"
-    model_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
-    tokenizer_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
-    from_pretrained: "True"
-    proper_scaling: "True"
-    task: "kodcode"
-    dataset_name: "KodCode/KodCode-Light-RL-10K"
-    train_tokenized_cache: "data/kodcode/train_tokenized"
-    seed: 42
-    eval_holdout_size: 500
-    max_seq_length: 1024
-    max_new_tokens: 512
-    learning_rate: 1e-4
-    max_steps: 400
-    per_device_train_batch_size: 16
-    per_device_eval_batch_size: 16
-    total_batch_size: 128
-    warmup_steps: 100
-    weight_decay: 0.01
-    eval_steps: 200
-    save_steps: 500
-    max_eval_samples: 250
-    run_name_postfix: "kodcode_512_depth8"
-    project_name: "posttraining-finetune-kodcode"
+  # - RUN_TAG: "finetune_llama_kodcode_512_depth8_lr1e-4"
+  #   model_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+  #   tokenizer_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+  #   from_pretrained: "True"
+  #   proper_scaling: "True"
+  #   task: "kodcode"
+  #   dataset_name: "KodCode/KodCode-Light-RL-10K"
+  #   train_tokenized_cache: "data/kodcode/train_tokenized"
+  #   seed: 42
+  #   eval_holdout_size: 500
+  #   max_seq_length: 1024
+  #   max_new_tokens: 512
+  #   learning_rate: 1e-4
+  #   max_steps: 400
+  #   per_device_train_batch_size: 16
+  #   per_device_eval_batch_size: 16
+  #   total_batch_size: 128
+  #   warmup_steps: 100
+  #   weight_decay: 0.01
+  #   eval_steps: 200
+  #   save_steps: 500
+  #   max_eval_samples: 250
+  #   run_name_postfix: "kodcode_512_depth8"
+  #   project_name: "posttraining-finetune-kodcode"
 
-  - RUN_TAG: "finetune_llama_kodcode_512_depth8_lr3e-4"
-    model_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
-    tokenizer_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
-    from_pretrained: "True"
-    proper_scaling: "True"
-    task: "kodcode"
-    dataset_name: "KodCode/KodCode-Light-RL-10K"
-    train_tokenized_cache: "data/kodcode/train_tokenized"
-    seed: 42
-    eval_holdout_size: 500
-    max_seq_length: 1024
-    max_new_tokens: 512
-    learning_rate: 3e-4
-    max_steps: 400
-    per_device_train_batch_size: 16
-    per_device_eval_batch_size: 16
-    total_batch_size: 128
-    warmup_steps: 100
-    weight_decay: 0.01
-    eval_steps: 200
-    save_steps: 500
-    max_eval_samples: 250
-    run_name_postfix: "kodcode_512_depth8"
-    project_name: "posttraining-finetune-kodcode"
+  # - RUN_TAG: "finetune_llama_kodcode_512_depth8_lr3e-4"
+  #   model_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+  #   tokenizer_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+  #   from_pretrained: "True"
+  #   proper_scaling: "True"
+  #   task: "kodcode"
+  #   dataset_name: "KodCode/KodCode-Light-RL-10K"
+  #   train_tokenized_cache: "data/kodcode/train_tokenized"
+  #   seed: 42
+  #   eval_holdout_size: 500
+  #   max_seq_length: 1024
+  #   max_new_tokens: 512
+  #   learning_rate: 3e-4
+  #   max_steps: 400
+  #   per_device_train_batch_size: 16
+  #   per_device_eval_batch_size: 16
+  #   total_batch_size: 128
+  #   warmup_steps: 100
+  #   weight_decay: 0.01
+  #   eval_steps: 200
+  #   save_steps: 500
+  #   max_eval_samples: 250
+  #   run_name_postfix: "kodcode_512_depth8"
+  #   project_name: "posttraining-finetune-kodcode"
 
 
-  - RUN_TAG: "finetune_llama_kodcode_512_depth8_lr1e-3"
-    model_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
-    tokenizer_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+  # - RUN_TAG: "finetune_llama_kodcode_512_depth8_lr1e-3"
+  #   model_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+  #   tokenizer_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+  #   from_pretrained: "True"
+  #   proper_scaling: "True"
+  #   task: "kodcode"
+  #   dataset_name: "KodCode/KodCode-Light-RL-10K"
+  #   train_tokenized_cache: "data/kodcode/train_tokenized"
+  #   seed: 42
+  #   eval_holdout_size: 500
+  #   max_seq_length: 1024
+  #   max_new_tokens: 512
+  #   learning_rate: 1e-3
+  #   max_steps: 400
+  #   per_device_train_batch_size: 16
+  #   per_device_eval_batch_size: 16
+  #   total_batch_size: 128
+  #   warmup_steps: 100
+  #   weight_decay: 0.01
+  #   eval_steps: 200
+  #   save_steps: 500
+  #   max_eval_samples: 250
+  #   run_name_postfix: "kodcode_512_depth8"
+  #   project_name: "posttraining-finetune-kodcode"
+  # ===========================================================================
+  # kodcode: width 2048, CompleteP
+  # width 2048 / depth 8 — CompleteP FineWeb-Edu (wd) pretrain (2026-09-16)
+  #   outputs/pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3
+  # Single lr = 1e-3: the best width-1024 CompleteP SFT lr for this task
+  # (1024 eval_loss by lr — 1e-4: 1.338, 3e-4: 0.994, 1e-3: 0.858); under CompleteP the
+  # base lr should transfer across width, so it is reused as-is at 2048.
+  # Batch geometry: per_device_train_batch_size 16 -> 8 (seq 1024); total batch unchanged. Earlier 1024/512 runs above
+  # are commented out (all completed).
+  # ===========================================================================
+  - RUN_TAG: "finetune_llama_kodcode_2048_depth8_lr1e-3"
+    model_name_or_path: "outputs/pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3"
+    tokenizer_name_or_path: "outputs/pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3"
     from_pretrained: "True"
     proper_scaling: "True"
     task: "kodcode"
@@ -165,7 +199,7 @@ runs:
     max_new_tokens: 512
     learning_rate: 1e-3
     max_steps: 400
-    per_device_train_batch_size: 16
+    per_device_train_batch_size: 8
     per_device_eval_batch_size: 16
     total_batch_size: 128
     warmup_steps: 100
@@ -173,5 +207,5 @@ runs:
     eval_steps: 200
     save_steps: 500
     max_eval_samples: 250
-    run_name_postfix: "kodcode_512_depth8"
+    run_name_postfix: "kodcode_2048_depth8"
     project_name: "posttraining-finetune-kodcode"

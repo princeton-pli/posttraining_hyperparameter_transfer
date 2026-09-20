@@ -27,7 +27,10 @@ OUTPUTS = REPO_ROOT / "outputs"
 # selected as the best lr.
 COLLAPSE_THRESHOLD = 0.05
 
-WIDTH_COLORS = {512: "tab:blue", 1024: "tab:orange"}
+# Width 2048 (added 2026-09-17) ran the power-of-two grid 2^-17 .. 2^-11 on every
+# task; 2^-17 and 2^-16 exist only at that width, so the 512/1024 lookups for
+# them are reported as missing and skipped.
+WIDTH_COLORS = {512: "tab:blue", 1024: "tab:orange", 2048: "tab:green"}
 LR_LINESTYLES = ["-", "--", ":", "-.", (0, (3, 1, 1, 1, 1, 1)), (0, (5, 1))]
 
 # Distinguishes reruns of the same sweep under a different setting (e.g. a
@@ -45,12 +48,13 @@ TASKS = {
         "output_dir": "results/grpo_wikisql_lr_transfer",
         # Both arms add a power-of-two refinement on top of the decade grid. The
         # CompleteP arm ran every power in 2^-15 .. 2^-11; the baseline arm ran
-        # 2^-15, 2^-14, 2^-12, 2^-11 (no 2^-13), hence the per-parameterization grid.
-        "lrs": ["1e-5", "0.000030517578125", "5e-5", "0.00006103515625", "1e-4",
+        # 2^-15, 2^-14, 2^-12, 2^-11 at 512/1024 (no 2^-13) but the full 2^-17 .. 2^-11
+        # grid at 2048, hence the per-parameterization grid; missing runs are skipped.
+        "lrs": ["0.00000762939453125", "0.0000152587890625", "1e-5", "0.000030517578125", "5e-5", "0.00006103515625", "1e-4",
                 "0.0001220703125", "0.000244140625", "0.00048828125", "5e-4", "1e-3"],
         "lrs_by_param": {
-            "baseline": ["1e-5", "0.000030517578125", "5e-5", "0.00006103515625",
-                         "1e-4", "0.000244140625", "0.00048828125", "5e-4", "1e-3"],
+            "baseline": ["0.00000762939453125", "0.0000152587890625", "1e-5", "0.000030517578125", "5e-5", "0.00006103515625",
+                         "1e-4", "0.0001220703125", "0.000244140625", "0.00048828125", "5e-4", "1e-3"],
         },
         "runs": {
             "completep": {
@@ -60,6 +64,9 @@ TASKS = {
                 1024: ("grpo_finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
                        "_wikisql_lr5e-4_1024_depth8_lr{lr}"
                        "_ng8_wikisql_gen8_depth8_1024_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3"
+                       "_wikisql_lr5e-4_2048_depth8_lr{lr}"
+                       "_ng8_wikisql_gen8_depth8_2048_lr{lr}"),
             },
             "baseline": {
                 512: ("grpo_finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
@@ -68,6 +75,9 @@ TASKS = {
                 1024: ("grpo_finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
                        "_wikisql_lr5e-4_1024_depth8_baseline_lr{lr}"
                        "_ng8_wikisql_gen8_depth8_1024_baseline_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr5e-4_2048_depth8_baseline_38601steps_fineweb_lr5e-4"
+                       "_wikisql_lr5e-4_2048_depth8_baseline_lr{lr}"
+                       "_ng8_wikisql_gen8_depth8_2048_baseline_lr{lr}"),
             },
         },
     },
@@ -83,7 +93,7 @@ TASKS = {
         "output_dir": "results/grpo_gsm8k_aug_lr_transfer",
         # Decade grid plus the power-of-two refinement (2^-15 .. 2^-9) run at both
         # parameterizations.
-        "lrs": ["1e-5", "2.5e-5", "0.000030517578125", "5e-5", "0.00006103515625", "7.5e-5",
+        "lrs": ["0.00000762939453125", "0.0000152587890625", "1e-5", "2.5e-5", "0.000030517578125", "5e-5", "0.00006103515625", "7.5e-5",
                 "1e-4", "0.0001220703125", "0.000244140625", "0.00048828125",
                 "0.0009765625", "0.001953125"],
         "runs": {
@@ -94,6 +104,9 @@ TASKS = {
                 1024: ("grpo_finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
                        "_GSM8k-Aug_lr3e-3_1024_depth8_3000steps_lr3e-3_lr{lr}"
                        "_ng8_gsm8k_aug_gen8_depth8_1024_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3"
+                       "_GSM8k-Aug_lr3e-3_2048_depth8_3000steps_lr3e-3_lr{lr}"
+                       "_ng8_gsm8k_aug_gen8_depth8_2048_lr{lr}"),
             },
             "baseline": {
                 512: ("grpo_finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
@@ -102,6 +115,9 @@ TASKS = {
                 1024: ("grpo_finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
                        "_GSM8k-Aug_lr5e-4_1024_depth8_baseline_lr{lr}"
                        "_ng8_gsm8k_aug_gen8_depth8_1024_baseline_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr5e-4_2048_depth8_baseline_38601steps_fineweb_lr5e-4"
+                       "_GSM8k-Aug_lr5e-4_2048_depth8_baseline_lr{lr}"
+                       "_ng8_gsm8k_aug_gen8_depth8_2048_baseline_lr{lr}"),
             },
         },
     },
@@ -114,7 +130,7 @@ TASKS = {
         "output_dir": "results/grpo_kodcode_lr_transfer",
         # Decade grid plus the power-of-two refinement (2^-15 .. 2^-9) run at both
         # parameterizations.
-        "lrs": ["1e-5", "0.000030517578125", "5e-5", "0.00006103515625", "1e-4",
+        "lrs": ["0.00000762939453125", "0.0000152587890625", "1e-5", "0.000030517578125", "5e-5", "0.00006103515625", "1e-4",
                 "0.0001220703125", "0.000244140625", "0.00048828125", "5e-4",
                 "0.0009765625", "0.001953125"],
         "runs": {
@@ -125,6 +141,9 @@ TASKS = {
                 1024: ("grpo_finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
                        "_KodCode-Light-RL-10K_lr1e-3_kodcode_1024_depth8_lr{lr}"
                        "_ng8_kodcode_sft_1024_depth8_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3"
+                       "_KodCode-Light-RL-10K_lr1e-3_kodcode_2048_depth8_lr{lr}"
+                       "_ng8_kodcode_sft_2048_depth8_lr{lr}"),
             },
             "baseline": {
                 512: ("grpo_finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
@@ -133,6 +152,9 @@ TASKS = {
                 1024: ("grpo_finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
                        "_KodCode-Light-RL-10K_lr3e-4_kodcode_1024_depth8_baseline_lr{lr}"
                        "_ng8_kodcode_sft_1024_depth8_baseline_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr5e-4_2048_depth8_baseline_38601steps_fineweb_lr5e-4"
+                       "_KodCode-Light-RL-10K_lr5e-4_kodcode_2048_depth8_baseline_lr{lr}"
+                       "_ng8_kodcode_sft_2048_depth8_baseline_lr{lr}"),
             },
         },
     },
@@ -147,7 +169,7 @@ TASKS = {
         # The 1000-step series carries a power-of-two refinement (2^-15 .. 2^-10)
         # on top of the decade grid, at both parameterizations; the 1500-step
         # series only reran the two best decade lrs.
-        "lrs": ["1e-5", "0.000030517578125", "5e-5", "0.00006103515625", "1e-4",
+        "lrs": ["0.00000762939453125", "0.0000152587890625", "1e-5", "0.000030517578125", "5e-5", "0.00006103515625", "1e-4",
                 "0.0001220703125", "0.000244140625", "0.00048828125", "5e-4",
                 "0.0009765625"],
         "lrs_by_series": {"1500 steps": ["5e-5", "1e-4"]},
@@ -169,6 +191,11 @@ TASKS = {
                                    "_IF_multi_constraints_upto5_SFT_lr5e-4_if_1024_depth8_lr{lr}"
                                    "_ng8_if_sft_1024_depth8_lr{lr}_1500steps"),
                 },
+                2048: {
+                    "1000 steps": ("grpo_finetune_pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3"
+                                   "_IF_multi_constraints_upto5_SFT_lr5e-4_if_2048_depth8_lr{lr}"
+                                   "_ng8_if_sft_2048_depth8_lr{lr}"),
+                },
             },
             "baseline": {
                 512: {
@@ -187,6 +214,45 @@ TASKS = {
                                    "_IF_multi_constraints_upto5_SFT_lr5e-4_if_1024_depth8_baseline_lr{lr}"
                                    "_ng8_if_sft_1024_depth8_baseline_lr{lr}_1500steps"),
                 },
+                2048: {
+                    "1000 steps": ("grpo_finetune_pretrain_llama_lr5e-4_2048_depth8_baseline_38601steps_fineweb_lr5e-4"
+                                   "_IF_multi_constraints_upto5_SFT_lr5e-4_if_2048_depth8_baseline_lr{lr}"
+                                   "_ng8_if_sft_2048_depth8_baseline_lr{lr}"),
+                },
+            },
+        },
+    },
+    # Both arms start from their own best SFT lr (CompleteP 3e-3, baseline 1e-3)
+    # after 5000 SFT steps, and GRPO runs 500 steps at ng8. The grid is the pure
+    # power-of-two refinement 2^-15 .. 2^-11 with no decade points.
+    "numina": {
+        "title": "NuminaMath-CoT",
+        "reward_label": "Eval reward (boxed answer match)",
+        "output_dir": "results/grpo_numina_lr_transfer",
+        "lrs": ["0.00000762939453125", "0.0000152587890625", "0.000030517578125", "0.00006103515625", "0.0001220703125",
+                "0.000244140625", "0.00048828125"],
+        "runs": {
+            "completep": {
+                512: ("grpo_finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+                      "_NuminaMath-CoT_lr3e-3_512_depth8_5000steps_lr3e-3_lr{lr}"
+                      "_ng8_numina_512_depth8_500steps_lr{lr}"),
+                1024: ("grpo_finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+                       "_NuminaMath-CoT_lr3e-3_1024_depth8_5000steps_lr3e-3_lr{lr}"
+                       "_ng8_numina_1024_depth8_500steps_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3"
+                       "_NuminaMath-CoT_lr3e-3_2048_depth8_5000steps_lr3e-3_lr{lr}"
+                       "_ng8_numina_2048_depth8_500steps_lr{lr}"),
+            },
+            "baseline": {
+                512: ("grpo_finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+                      "_NuminaMath-CoT_lr1e-3_512_depth8_baseline_5000steps_lr1e-3_lr{lr}"
+                      "_ng8_numina_512_depth8_baseline_500steps_lr{lr}"),
+                1024: ("grpo_finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+                       "_NuminaMath-CoT_lr1e-3_1024_depth8_baseline_5000steps_lr1e-3_lr{lr}"
+                       "_ng8_numina_1024_depth8_baseline_500steps_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr5e-4_2048_depth8_baseline_38601steps_fineweb_lr5e-4"
+                       "_NuminaMath-CoT_lr5e-4_2048_depth8_baseline_5000steps_lr5e-4_lr{lr}"
+                       "_ng8_numina_2048_depth8_baseline_500steps_lr{lr}"),
             },
         },
     },

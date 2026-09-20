@@ -56,28 +56,28 @@ runs:
   #   run_name_postfix: "512_depth8_3000steps_lr1e-3"
   #   project_name: "posttraining-finetune"
 
-  - RUN_TAG: "finetune_llama_gsm8k_3000steps_512_depth8_lr3e-3"
-    model_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
-    from_pretrained: "True"
-    proper_scaling: "True"
-    dataset_name: "zen-E/GSM8k-Aug"
-    dataset_path: "/home/ydong/data/gsm8k-aug/train"
-    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
-    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_train_tokenized"
-    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_eval_tokenized"
-    steps_column: "cot"
-    max_seq_length: 512
-    max_new_tokens: 256
-    learning_rate: 3e-3
-    max_steps: 3000
-    per_device_train_batch_size: 64
-    total_batch_size: 256
-    warmup_steps: 200
-    weight_decay: 0.01
-    eval_steps: 500
-    save_steps: 1000
-    run_name_postfix: "512_depth8_3000steps_lr3e-3"
-    project_name: "posttraining-finetune"
+  # - RUN_TAG: "finetune_llama_gsm8k_3000steps_512_depth8_lr3e-3"
+  #   model_name_or_path: "outputs/pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+  #   from_pretrained: "True"
+  #   proper_scaling: "True"
+  #   dataset_name: "zen-E/GSM8k-Aug"
+  #   dataset_path: "/home/ydong/data/gsm8k-aug/train"
+  #   eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+  #   train_tokenized_cache: "/home/ydong/data/gsm8k-aug_train_tokenized"
+  #   eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_eval_tokenized"
+  #   steps_column: "cot"
+  #   max_seq_length: 512
+  #   max_new_tokens: 256
+  #   learning_rate: 3e-3
+  #   max_steps: 3000
+  #   per_device_train_batch_size: 64
+  #   total_batch_size: 256
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   eval_steps: 500
+  #   save_steps: 1000
+  #   run_name_postfix: "512_depth8_3000steps_lr3e-3"
+  #   project_name: "posttraining-finetune"
 
 ### 1024 depth 8
 
@@ -129,28 +129,28 @@ runs:
   #   run_name_postfix: "1024_depth8_3000steps_lr5e-4"
   #   project_name: "posttraining-finetune"
 
-  - RUN_TAG: "finetune_llama_gsm8k_3000steps_1024_depth8_lr3e-3"
-    model_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
-    from_pretrained: "True"
-    proper_scaling: "True"
-    dataset_name: "zen-E/GSM8k-Aug"
-    dataset_path: "/home/ydong/data/gsm8k-aug/train"
-    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
-    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_train_tokenized"
-    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_eval_tokenized"
-    steps_column: "cot"
-    max_seq_length: 512
-    max_new_tokens: 256
-    learning_rate: 3e-3
-    max_steps: 3000
-    per_device_train_batch_size: 64
-    total_batch_size: 256
-    warmup_steps: 200
-    weight_decay: 0.01
-    eval_steps: 500
-    save_steps: 1000
-    run_name_postfix: "1024_depth8_3000steps_lr3e-3"
-    project_name: "posttraining-finetune"
+  # - RUN_TAG: "finetune_llama_gsm8k_3000steps_1024_depth8_lr3e-3"
+  #   model_name_or_path: "outputs/pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+  #   from_pretrained: "True"
+  #   proper_scaling: "True"
+  #   dataset_name: "zen-E/GSM8k-Aug"
+  #   dataset_path: "/home/ydong/data/gsm8k-aug/train"
+  #   eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+  #   train_tokenized_cache: "/home/ydong/data/gsm8k-aug_train_tokenized"
+  #   eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_eval_tokenized"
+  #   steps_column: "cot"
+  #   max_seq_length: 512
+  #   max_new_tokens: 256
+  #   learning_rate: 3e-3
+  #   max_steps: 3000
+  #   per_device_train_batch_size: 64
+  #   total_batch_size: 256
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   eval_steps: 500
+  #   save_steps: 1000
+  #   run_name_postfix: "1024_depth8_3000steps_lr3e-3"
+  #   project_name: "posttraining-finetune"
 
   # ===========================================================================
   # Finetune the FineWeb-Edu (wd) pretrained checkpoints — depth 8 / 12 / 16
@@ -320,3 +320,36 @@ runs:
   #   save_steps: 1000
   #   run_name_postfix: "2048_depth16"
   #   project_name: "posttraining-finetune"
+
+  # ===========================================================================
+  # gsm8k: width 2048, CompleteP
+  # width 2048 / depth 8 — CompleteP FineWeb-Edu (wd) pretrain (2026-09-16)
+  #   outputs/pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3
+  # Single lr = 3e-3: the best width-1024 CompleteP SFT lr for this task
+  # (1024 eval_loss by lr — 5e-4: 0.444, 1e-3: 0.417, 3e-3: 0.385); under CompleteP the
+  # base lr should transfer across width, so it is reused as-is at 2048.
+  # Batch geometry: per_device_train_batch_size 64 -> 16 (as in the earlier 2048 gsm8k run); total batch unchanged. Earlier 1024/512 runs above
+  # are commented out (all completed).
+  # ===========================================================================
+  - RUN_TAG: "finetune_llama_gsm8k_3000steps_2048_depth8_lr3e-3"
+    model_name_or_path: "outputs/pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3"
+    from_pretrained: "True"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_eval_tokenized"
+    steps_column: "cot"
+    max_seq_length: 512
+    max_new_tokens: 256
+    learning_rate: 3e-3
+    max_steps: 3000
+    per_device_train_batch_size: 16
+    total_batch_size: 256
+    warmup_steps: 200
+    weight_decay: 0.01
+    eval_steps: 500
+    save_steps: 1000
+    run_name_postfix: "2048_depth8_3000steps_lr3e-3"
+    project_name: "posttraining-finetune"

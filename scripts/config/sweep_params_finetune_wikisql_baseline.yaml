@@ -18,120 +18,182 @@ runs:
   # ===========================================================================
   # width 512 / depth 8 (baseline)
   # ===========================================================================
-  - RUN_TAG: "finetune_llama_wikisql_baseline_512_depth8_lr1e-3"
-    model_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
-    tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
-    from_pretrained: "True"
-    proper_scaling: "False"
-    task: "wikisql"
-    dataset_name: "Salesforce/wikisql"
-    dataset_path: "data/wikisql/train"
-    eval_dataset_path: "data/wikisql/validation"
-    train_tokenized_cache: "data/wikisql/train_tokenized"
-    eval_tokenized_cache: "data/wikisql/validation_tokenized"
-    seed: 42
-    max_seq_length: 512
-    max_new_tokens: 128
-    learning_rate: 1e-3
-    max_steps: 1000
-    per_device_train_batch_size: 32
-    per_device_eval_batch_size: 32
-    total_batch_size: 256
-    warmup_steps: 200
-    weight_decay: 0.01
-    eval_steps: 500
-    save_steps: 1000
-    max_eval_samples: 1000
-    run_name_postfix: "512_depth8_baseline"
-    project_name: "posttraining-finetune-wikisql-baseline"
+  # - RUN_TAG: "finetune_llama_wikisql_baseline_512_depth8_lr1e-3"
+  #   model_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+  #   tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+  #   from_pretrained: "True"
+  #   proper_scaling: "False"
+  #   task: "wikisql"
+  #   dataset_name: "Salesforce/wikisql"
+  #   dataset_path: "data/wikisql/train"
+  #   eval_dataset_path: "data/wikisql/validation"
+  #   train_tokenized_cache: "data/wikisql/train_tokenized"
+  #   eval_tokenized_cache: "data/wikisql/validation_tokenized"
+  #   seed: 42
+  #   max_seq_length: 512
+  #   max_new_tokens: 128
+  #   learning_rate: 1e-3
+  #   max_steps: 1000
+  #   per_device_train_batch_size: 32
+  #   per_device_eval_batch_size: 32
+  #   total_batch_size: 256
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   eval_steps: 500
+  #   save_steps: 1000
+  #   max_eval_samples: 1000
+  #   run_name_postfix: "512_depth8_baseline"
+  #   project_name: "posttraining-finetune-wikisql-baseline"
 
-  - RUN_TAG: "finetune_llama_wikisql_baseline_512_depth8_lr5e-4"
-    model_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
-    tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
-    from_pretrained: "True"
-    proper_scaling: "False"
-    task: "wikisql"
-    dataset_name: "Salesforce/wikisql"
-    dataset_path: "data/wikisql/train"
-    eval_dataset_path: "data/wikisql/validation"
-    train_tokenized_cache: "data/wikisql/train_tokenized"
-    eval_tokenized_cache: "data/wikisql/validation_tokenized"
-    seed: 42
-    max_seq_length: 512
-    max_new_tokens: 128
-    learning_rate: 5e-4
-    max_steps: 1000
-    per_device_train_batch_size: 32
-    per_device_eval_batch_size: 32
-    total_batch_size: 256
-    warmup_steps: 200
-    weight_decay: 0.01
-    eval_steps: 500
-    save_steps: 1000
-    max_eval_samples: 1000
-    run_name_postfix: "512_depth8_baseline"
-    project_name: "posttraining-finetune-wikisql-baseline"
+  # - RUN_TAG: "finetune_llama_wikisql_baseline_512_depth8_lr5e-4"
+  #   model_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+  #   tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+  #   from_pretrained: "True"
+  #   proper_scaling: "False"
+  #   task: "wikisql"
+  #   dataset_name: "Salesforce/wikisql"
+  #   dataset_path: "data/wikisql/train"
+  #   eval_dataset_path: "data/wikisql/validation"
+  #   train_tokenized_cache: "data/wikisql/train_tokenized"
+  #   eval_tokenized_cache: "data/wikisql/validation_tokenized"
+  #   seed: 42
+  #   max_seq_length: 512
+  #   max_new_tokens: 128
+  #   learning_rate: 5e-4
+  #   max_steps: 1000
+  #   per_device_train_batch_size: 32
+  #   per_device_eval_batch_size: 32
+  #   total_batch_size: 256
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   eval_steps: 500
+  #   save_steps: 1000
+  #   max_eval_samples: 1000
+  #   run_name_postfix: "512_depth8_baseline"
+  #   project_name: "posttraining-finetune-wikisql-baseline"
 
-  - RUN_TAG: "finetune_llama_wikisql_baseline_512_depth8_lr1e-4"
-    model_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
-    tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
-    from_pretrained: "True"
-    proper_scaling: "False"
-    task: "wikisql"
-    dataset_name: "Salesforce/wikisql"
-    dataset_path: "data/wikisql/train"
-    eval_dataset_path: "data/wikisql/validation"
-    train_tokenized_cache: "data/wikisql/train_tokenized"
-    eval_tokenized_cache: "data/wikisql/validation_tokenized"
-    seed: 42
-    max_seq_length: 512
-    max_new_tokens: 128
-    learning_rate: 1e-4
-    max_steps: 1000
-    per_device_train_batch_size: 32
-    per_device_eval_batch_size: 32
-    total_batch_size: 256
-    warmup_steps: 200
-    weight_decay: 0.01
-    eval_steps: 500
-    save_steps: 1000
-    max_eval_samples: 1000
-    run_name_postfix: "512_depth8_baseline"
-    project_name: "posttraining-finetune-wikisql-baseline"
+  # - RUN_TAG: "finetune_llama_wikisql_baseline_512_depth8_lr1e-4"
+  #   model_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+  #   tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+  #   from_pretrained: "True"
+  #   proper_scaling: "False"
+  #   task: "wikisql"
+  #   dataset_name: "Salesforce/wikisql"
+  #   dataset_path: "data/wikisql/train"
+  #   eval_dataset_path: "data/wikisql/validation"
+  #   train_tokenized_cache: "data/wikisql/train_tokenized"
+  #   eval_tokenized_cache: "data/wikisql/validation_tokenized"
+  #   seed: 42
+  #   max_seq_length: 512
+  #   max_new_tokens: 128
+  #   learning_rate: 1e-4
+  #   max_steps: 1000
+  #   per_device_train_batch_size: 32
+  #   per_device_eval_batch_size: 32
+  #   total_batch_size: 256
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   eval_steps: 500
+  #   save_steps: 1000
+  #   max_eval_samples: 1000
+  #   run_name_postfix: "512_depth8_baseline"
+  #   project_name: "posttraining-finetune-wikisql-baseline"
 
   # ===========================================================================
   # width 1024 / depth 8 (baseline)
   # ===========================================================================
-  - RUN_TAG: "finetune_llama_wikisql_baseline_1024_depth8_lr1e-3"
-    model_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
-    tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
-    from_pretrained: "True"
-    proper_scaling: "False"
-    task: "wikisql"
-    dataset_name: "Salesforce/wikisql"
-    dataset_path: "data/wikisql/train"
-    eval_dataset_path: "data/wikisql/validation"
-    train_tokenized_cache: "data/wikisql/train_tokenized"
-    eval_tokenized_cache: "data/wikisql/validation_tokenized"
-    seed: 42
-    max_seq_length: 512
-    max_new_tokens: 128
-    learning_rate: 1e-3
-    max_steps: 1000
-    per_device_train_batch_size: 32
-    per_device_eval_batch_size: 32
-    total_batch_size: 256
-    warmup_steps: 200
-    weight_decay: 0.01
-    eval_steps: 500
-    save_steps: 1000
-    max_eval_samples: 1000
-    run_name_postfix: "1024_depth8_baseline"
-    project_name: "posttraining-finetune-wikisql-baseline"
+  # - RUN_TAG: "finetune_llama_wikisql_baseline_1024_depth8_lr1e-3"
+  #   model_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+  #   tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+  #   from_pretrained: "True"
+  #   proper_scaling: "False"
+  #   task: "wikisql"
+  #   dataset_name: "Salesforce/wikisql"
+  #   dataset_path: "data/wikisql/train"
+  #   eval_dataset_path: "data/wikisql/validation"
+  #   train_tokenized_cache: "data/wikisql/train_tokenized"
+  #   eval_tokenized_cache: "data/wikisql/validation_tokenized"
+  #   seed: 42
+  #   max_seq_length: 512
+  #   max_new_tokens: 128
+  #   learning_rate: 1e-3
+  #   max_steps: 1000
+  #   per_device_train_batch_size: 32
+  #   per_device_eval_batch_size: 32
+  #   total_batch_size: 256
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   eval_steps: 500
+  #   save_steps: 1000
+  #   max_eval_samples: 1000
+  #   run_name_postfix: "1024_depth8_baseline"
+  #   project_name: "posttraining-finetune-wikisql-baseline"
 
-  - RUN_TAG: "finetune_llama_wikisql_baseline_1024_depth8_lr5e-4"
-    model_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
-    tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+  # - RUN_TAG: "finetune_llama_wikisql_baseline_1024_depth8_lr5e-4"
+  #   model_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+  #   tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+  #   from_pretrained: "True"
+  #   proper_scaling: "False"
+  #   task: "wikisql"
+  #   dataset_name: "Salesforce/wikisql"
+  #   dataset_path: "data/wikisql/train"
+  #   eval_dataset_path: "data/wikisql/validation"
+  #   train_tokenized_cache: "data/wikisql/train_tokenized"
+  #   eval_tokenized_cache: "data/wikisql/validation_tokenized"
+  #   seed: 42
+  #   max_seq_length: 512
+  #   max_new_tokens: 128
+  #   learning_rate: 5e-4
+  #   max_steps: 1000
+  #   per_device_train_batch_size: 32
+  #   per_device_eval_batch_size: 32
+  #   total_batch_size: 256
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   eval_steps: 500
+  #   save_steps: 1000
+  #   max_eval_samples: 1000
+  #   run_name_postfix: "1024_depth8_baseline"
+  #   project_name: "posttraining-finetune-wikisql-baseline"
+
+  # - RUN_TAG: "finetune_llama_wikisql_baseline_1024_depth8_lr1e-4"
+  #   model_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+  #   tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+  #   from_pretrained: "True"
+  #   proper_scaling: "False"
+  #   task: "wikisql"
+  #   dataset_name: "Salesforce/wikisql"
+  #   dataset_path: "data/wikisql/train"
+  #   eval_dataset_path: "data/wikisql/validation"
+  #   train_tokenized_cache: "data/wikisql/train_tokenized"
+  #   eval_tokenized_cache: "data/wikisql/validation_tokenized"
+  #   seed: 42
+  #   max_seq_length: 512
+  #   max_new_tokens: 128
+  #   learning_rate: 1e-4
+  #   max_steps: 1000
+  #   per_device_train_batch_size: 32
+  #   per_device_eval_batch_size: 32
+  #   total_batch_size: 256
+  #   warmup_steps: 200
+  #   weight_decay: 0.01
+  #   eval_steps: 500
+  #   save_steps: 1000
+  #   max_eval_samples: 1000
+  #   run_name_postfix: "1024_depth8_baseline"
+  #   project_name: "posttraining-finetune-wikisql-baseline"
+
+  # ===========================================================================
+  # wikisql: width 2048, baseline
+  # width 2048 / depth 8 — BASELINE (standard param.) FineWeb-Edu pretrain (2026-09-16)
+  #   outputs/pretrain_llama_lr5e-4_2048_depth8_baseline_38601steps_fineweb_lr5e-4
+  # Single lr = 5e-4 (no lr sweep at this width for the baseline).
+  # Batch geometry: per_device_train_batch_size 32 -> 16; total batch unchanged. Earlier 1024/512 runs above
+  # are commented out (all completed).
+  # ===========================================================================
+  - RUN_TAG: "finetune_llama_wikisql_baseline_2048_depth8_lr5e-4"
+    model_name_or_path: "outputs/pretrain_llama_lr5e-4_2048_depth8_baseline_38601steps_fineweb_lr5e-4"
+    tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_2048_depth8_baseline_38601steps_fineweb_lr5e-4"
     from_pretrained: "True"
     proper_scaling: "False"
     task: "wikisql"
@@ -145,7 +207,7 @@ runs:
     max_new_tokens: 128
     learning_rate: 5e-4
     max_steps: 1000
-    per_device_train_batch_size: 32
+    per_device_train_batch_size: 16
     per_device_eval_batch_size: 32
     total_batch_size: 256
     warmup_steps: 200
@@ -153,32 +215,5 @@ runs:
     eval_steps: 500
     save_steps: 1000
     max_eval_samples: 1000
-    run_name_postfix: "1024_depth8_baseline"
-    project_name: "posttraining-finetune-wikisql-baseline"
-
-  - RUN_TAG: "finetune_llama_wikisql_baseline_1024_depth8_lr1e-4"
-    model_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
-    tokenizer_name_or_path: "outputs/pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
-    from_pretrained: "True"
-    proper_scaling: "False"
-    task: "wikisql"
-    dataset_name: "Salesforce/wikisql"
-    dataset_path: "data/wikisql/train"
-    eval_dataset_path: "data/wikisql/validation"
-    train_tokenized_cache: "data/wikisql/train_tokenized"
-    eval_tokenized_cache: "data/wikisql/validation_tokenized"
-    seed: 42
-    max_seq_length: 512
-    max_new_tokens: 128
-    learning_rate: 1e-4
-    max_steps: 1000
-    per_device_train_batch_size: 32
-    per_device_eval_batch_size: 32
-    total_batch_size: 256
-    warmup_steps: 200
-    weight_decay: 0.01
-    eval_steps: 500
-    save_steps: 1000
-    max_eval_samples: 1000
-    run_name_postfix: "1024_depth8_baseline"
+    run_name_postfix: "2048_depth8_baseline"
     project_name: "posttraining-finetune-wikisql-baseline"

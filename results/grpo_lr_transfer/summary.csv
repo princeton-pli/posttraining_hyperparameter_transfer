@@ -1,0 +1,9 @@
+run_dir,hidden_size,eta0,best_eval_reward,best_step,final_eval_reward,n_evals,trainer_state
+outputs/grpo_pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4_lr1e-5_ng16_lrt_w256,256,1e-05,0.2485625,1000,0.24575,15,outputs/grpo_pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4_lr1e-5_ng16_lrt_w256/checkpoint-1500/trainer_state.json
+outputs/grpo_pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4_lr3e-5_ng16_lrt_w256,256,3e-05,0.25525,1400,0.253,15,outputs/grpo_pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4_lr3e-5_ng16_lrt_w256/checkpoint-1500/trainer_state.json
+outputs/grpo_pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4_lr1e-4_ng16_lrt_w256,256,0.0001,0.2656875,1200,0.255125,15,outputs/grpo_pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4_lr1e-4_ng16_lrt_w256/checkpoint-1500/trainer_state.json
+outputs/grpo_pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4_lr3e-4_ng16_lrt_w256,256,0.0003,0.220125,1300,0.2168125,15,outputs/grpo_pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4_lr3e-4_ng16_lrt_w256/checkpoint-1500/trainer_state.json
+outputs/grpo_pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4_lr1e-3_ng16_lrt_w256,256,0.001,0.0,100,0.0,15,outputs/grpo_pretrain_llama_lr5e-4_256_depth4_graph_lr5e-4_lr1e-3_ng16_lrt_w256/checkpoint-1500/trainer_state.json
+outputs/grpo_pretrain_llama_lr5e-4_512_depth4_graph_lr5e-4_lr1e-5_ng16_lrt_w512,512,1e-05,0.254,900,0.2521875,15,outputs/grpo_pretrain_llama_lr5e-4_512_depth4_graph_lr5e-4_lr1e-5_ng16_lrt_w512/checkpoint-1500/trainer_state.json
+outputs/grpo_pretrain_llama_lr5e-4_512_depth4_graph_lr5e-4_lr3e-5_ng16_lrt_w512,512,3e-05,0.2614375,900,0.2513125,15,outputs/grpo_pretrain_llama_lr5e-4_512_depth4_graph_lr5e-4_lr3e-5_ng16_lrt_w512/checkpoint-1500/trainer_state.json
+outputs/grpo_pretrain_llama_lr5e-4_512_depth4_graph_lr5e-4_lr1e-4_ng16_lrt_w512,512,0.0001,0.2685,300,0.2614375,15,outputs/grpo_pretrain_llama_lr5e-4_512_depth4_graph_lr5e-4_lr1e-4_ng16_lrt_w512/checkpoint-1500/trainer_state.json
