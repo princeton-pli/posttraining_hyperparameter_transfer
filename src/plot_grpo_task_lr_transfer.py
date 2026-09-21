@@ -191,10 +191,14 @@ TASKS = {
                                    "_IF_multi_constraints_upto5_SFT_lr5e-4_if_1024_depth8_lr{lr}"
                                    "_ng8_if_sft_1024_depth8_lr{lr}_1500steps"),
                 },
+                # Re-based 2026-09-21 onto the lr1e-3 pretrained checkpoint so all
+                # three CompleteP widths share a pretrain lr; the superseded
+                # lr3e-3_47k runs (postfix without 'pre1e-3') are excluded because
+                # the pretrain-lr mismatch confounded the width comparison.
                 2048: {
-                    "1000 steps": ("grpo_finetune_pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3"
+                    "1000 steps": ("grpo_finetune_pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3"
                                    "_IF_multi_constraints_upto5_SFT_lr5e-4_if_2048_depth8_lr{lr}"
-                                   "_ng8_if_sft_2048_depth8_lr{lr}"),
+                                   "_ng8_if_sft_2048_depth8_pre1e-3_lr{lr}"),
                 },
             },
             "baseline": {
