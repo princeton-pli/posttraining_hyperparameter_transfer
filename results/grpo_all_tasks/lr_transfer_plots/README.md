@@ -17,9 +17,9 @@ and powers-of-two ticks, following the transfer plots in Figures 2–3 of the
 - Every recorded reward is preserved, including zeros and non-power-of-two learning rates.
 - Empty cells are omitted, not interpreted as zero. Lines connect measured points
   within each sweep; no smoothing, extrapolation, or fitted optimum is added.
-- Instruction-following 1,000-step and 1,500-step runs remain separate curves:
-  solid lines/circles versus dashed lines/open squares. Width 2048 has only
-  the 1,000-step series in this CSV.
+- Rows with different training schedules remain separate curves. When present,
+  1,000-step runs use solid lines/circles and 1,500-step runs use dashed
+  lines/open squares.
 - The vertical axis shows the reward values supplied in the CSV. The exporter
   defaults to the mean of the last two evaluation rewards; the wide CSV itself
   does not encode which reward statistic was selected at export time.
