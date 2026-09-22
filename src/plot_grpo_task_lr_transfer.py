@@ -30,6 +30,12 @@ COLLAPSE_THRESHOLD = 0.05
 # Width 2048 (added 2026-09-17) ran the power-of-two grid 2^-17 .. 2^-11 on every
 # task; 2^-17 and 2^-16 exist only at that width, so the 512/1024 lookups for
 # them are reported as missing and skipped.
+#
+# The CompleteP width-2048 runs were re-based 2026-09-21 onto the eta0 = 1e-3
+# pretrain (run names carry a 'pre1e-3' postfix) so that all three CompleteP
+# widths share a pretrain base lr. The superseded lr3e-3_47k runs are excluded
+# because that pretrain-lr mismatch confounded the width comparison. The
+# baseline arm needs no re-basing: its three widths already share eta0 = 5e-4.
 WIDTH_COLORS = {512: "tab:blue", 1024: "tab:orange", 2048: "tab:green"}
 LR_LINESTYLES = ["-", "--", ":", "-.", (0, (3, 1, 1, 1, 1, 1)), (0, (5, 1))]
 
@@ -64,9 +70,9 @@ TASKS = {
                 1024: ("grpo_finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
                        "_wikisql_lr5e-4_1024_depth8_lr{lr}"
                        "_ng8_wikisql_gen8_depth8_1024_lr{lr}"),
-                2048: ("grpo_finetune_pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3"
+                2048: ("grpo_finetune_pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3"
                        "_wikisql_lr5e-4_2048_depth8_lr{lr}"
-                       "_ng8_wikisql_gen8_depth8_2048_lr{lr}"),
+                       "_ng8_wikisql_gen8_depth8_2048_pre1e-3_lr{lr}"),
             },
             "baseline": {
                 512: ("grpo_finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
@@ -104,9 +110,9 @@ TASKS = {
                 1024: ("grpo_finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
                        "_GSM8k-Aug_lr3e-3_1024_depth8_3000steps_lr3e-3_lr{lr}"
                        "_ng8_gsm8k_aug_gen8_depth8_1024_lr{lr}"),
-                2048: ("grpo_finetune_pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3"
+                2048: ("grpo_finetune_pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3"
                        "_GSM8k-Aug_lr3e-3_2048_depth8_3000steps_lr3e-3_lr{lr}"
-                       "_ng8_gsm8k_aug_gen8_depth8_2048_lr{lr}"),
+                       "_ng8_gsm8k_aug_gen8_depth8_2048_pre1e-3_lr{lr}"),
             },
             "baseline": {
                 512: ("grpo_finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
@@ -141,9 +147,9 @@ TASKS = {
                 1024: ("grpo_finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
                        "_KodCode-Light-RL-10K_lr1e-3_kodcode_1024_depth8_lr{lr}"
                        "_ng8_kodcode_sft_1024_depth8_lr{lr}"),
-                2048: ("grpo_finetune_pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3"
+                2048: ("grpo_finetune_pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3"
                        "_KodCode-Light-RL-10K_lr1e-3_kodcode_2048_depth8_lr{lr}"
-                       "_ng8_kodcode_sft_2048_depth8_lr{lr}"),
+                       "_ng8_kodcode_sft_2048_depth8_pre1e-3_lr{lr}"),
             },
             "baseline": {
                 512: ("grpo_finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
@@ -191,10 +197,6 @@ TASKS = {
                                    "_IF_multi_constraints_upto5_SFT_lr5e-4_if_1024_depth8_lr{lr}"
                                    "_ng8_if_sft_1024_depth8_lr{lr}_1500steps"),
                 },
-                # Re-based 2026-09-21 onto the lr1e-3 pretrained checkpoint so all
-                # three CompleteP widths share a pretrain lr; the superseded
-                # lr3e-3_47k runs (postfix without 'pre1e-3') are excluded because
-                # the pretrain-lr mismatch confounded the width comparison.
                 2048: {
                     "1000 steps": ("grpo_finetune_pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3"
                                    "_IF_multi_constraints_upto5_SFT_lr5e-4_if_2048_depth8_lr{lr}"
@@ -243,9 +245,9 @@ TASKS = {
                 1024: ("grpo_finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
                        "_NuminaMath-CoT_lr3e-3_1024_depth8_5000steps_lr3e-3_lr{lr}"
                        "_ng8_numina_1024_depth8_500steps_lr{lr}"),
-                2048: ("grpo_finetune_pretrain_llama_lr3e-3_2048_depth8_47k_fineweb_wd_lr3e-3"
+                2048: ("grpo_finetune_pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3"
                        "_NuminaMath-CoT_lr3e-3_2048_depth8_5000steps_lr3e-3_lr{lr}"
-                       "_ng8_numina_2048_depth8_500steps_lr{lr}"),
+                       "_ng8_numina_2048_depth8_500steps_pre1e-3_lr{lr}"),
             },
             "baseline": {
                 512: ("grpo_finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
