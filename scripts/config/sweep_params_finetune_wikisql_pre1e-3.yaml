@@ -1,0 +1,33 @@
+# wikisql SFT at width 2048 starting from the CompleteP pretrain with eta0 = 1e-3
+# (same pretrain base LR as the 512/1024 chains), instead of the 3e-3 pretrain used by
+# sweep_params_finetune_wikisql.yaml. Every other field is copied verbatim from the active
+# 2048 block of that file; only model/tokenizer path and RUN_TAG differ.
+# CompleteP SFT lr 5e-4 matches the best lr at 512 and 1024.
+# Output dir: outputs/finetune_pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3_wikisql_lr5e-4_2048_depth8
+runs:
+- RUN_TAG: finetune_llama_wikisql_2048_depth8_pre1e-3_lr5e-4
+  model_name_or_path: outputs/pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3
+  tokenizer_name_or_path: outputs/pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3
+  from_pretrained: 'True'
+  proper_scaling: 'True'
+  task: wikisql
+  dataset_name: Salesforce/wikisql
+  dataset_path: data/wikisql/train
+  eval_dataset_path: data/wikisql/validation
+  train_tokenized_cache: data/wikisql/train_tokenized
+  eval_tokenized_cache: data/wikisql/validation_tokenized
+  seed: 42
+  max_seq_length: 512
+  max_new_tokens: 128
+  learning_rate: 5e-4
+  max_steps: 1000
+  per_device_train_batch_size: 16
+  per_device_eval_batch_size: 32
+  total_batch_size: 256
+  warmup_steps: 200
+  weight_decay: 0.01
+  eval_steps: 500
+  save_steps: 1000
+  max_eval_samples: 1000
+  run_name_postfix: 2048_depth8
+  project_name: posttraining-finetune-wikisql

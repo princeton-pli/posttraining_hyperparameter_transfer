@@ -1,0 +1,23 @@
+# numina SFT at width 2048 starting from the CompleteP pretrain with eta0 = 1e-3
+# (same pretrain base LR as the 512/1024 chains), instead of the 3e-3 pretrain used by
+# sweep_params_finetune_numina.yaml. Every other field is copied verbatim from the active
+# 2048 block of that file; only model/tokenizer path and RUN_TAG differ.
+# CompleteP SFT lr 3e-3 matches the best lr at 512 and 1024.
+# Output dir: outputs/finetune_pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3_NuminaMath-CoT_lr3e-3_2048_depth8_5000steps_lr3e-3
+runs:
+- RUN_TAG: finetune_llama_numina_2048_depth8_pre1e-3_lr3e-3
+  model_name_or_path: outputs/pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3
+  from_pretrained: 'True'
+  proper_scaling: 'True'
+  dataset_name: AI-MO/NuminaMath-CoT
+  train_tokenized_cache: /home/ydong/data/numina-cot-llama1b
+  learning_rate: 3e-3
+  max_steps: 5000
+  per_device_train_batch_size: 4
+  total_batch_size: 128
+  warmup_steps: 200
+  weight_decay: 0.01
+  eval_steps: 500
+  save_steps: 1000
+  run_name_postfix: 2048_depth8_5000steps_lr3e-3
+  project_name: posttraining-finetune
