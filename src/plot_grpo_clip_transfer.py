@@ -90,7 +90,12 @@ TASKS = {
         "title": "NuminaMath-CoT",
         "reward_label": "Eval reward (boxed answer match)",
         "output_dir": "results/grpo_numina_clip_transfer",
-        "lr": {"completep": {512: "0.0001220703125", 1024: "0.0001220703125", 2048: "0.000244140625"},
+        # A width's lr may be a {series label: lr} map: the first entry is the main series (the
+        # LR-sweep optimum, used for the transfer analysis); the others are controls plotted alongside.
+        # numina 2048 CompleteP: the LR-sweep optimum 2^-12 doubles the step vs 512/1024 (2^-13), so a
+        # matched-lr control sweep was added (sweep_params_grpo_numina_clip_2048_lr2pow-13.yaml).
+        "lr": {"completep": {512: "0.0001220703125", 1024: "0.0001220703125",
+                             2048: {"": "0.000244140625", "lr 2^-13 (matched)": "0.0001220703125"}},
                "baseline": {512: "0.00006103515625", 1024: "0.00006103515625", 2048: "0.00006103515625"}},
         "runs": {
             "completep": {
@@ -120,9 +125,19 @@ TASKS = {
 }
 
 
-def run_name(task, parameterization, width, eps, mu=MU):
+def lr_series(task, parameterization, width):
+    """[(series label, lr)] for a width; the main series has label ''."""
+    entry = task["lr"][parameterization][width]
+    return list(entry.items()) if isinstance(entry, dict) else [("", entry)]
+
+
+def main_lr(task, parameterization, width):
+    return lr_series(task, parameterization, width)[0][1]
+
+
+def run_name(task, parameterization, width, eps, mu=MU, lr=None):
     return task["runs"][parameterization][width].format(
-        lr=task["lr"][parameterization][width], eps=eps, mu=mu)
+        lr=lr if lr is not None else main_lr(task, parameterization, width), eps=eps, mu=mu)
 
 
 def eps_label(eps):
@@ -206,23 +221,25 @@ def load_run(name, outputs_dir=OUTPUTS):
 def load_sweep(task, parameterization, outputs_dir=OUTPUTS, eps_grid=EPS):
     records = []
     for width in task["runs"][parameterization]:
-        for eps in eps_grid:
-            name = run_name(task, parameterization, width, eps)
-            metrics = load_run(name, outputs_dir)
-            if metrics is None:
-                print(f"[skip] no eval_reward yet for {name}")
-                continue
-            records.append({
-                "parameterization": parameterization,
-                "hidden_size": width,
-                "grpo_lr": task["lr"][parameterization][width],
-                "epsilon": eps,
-                "eps_value": float(eps),
-                "eps_label": eps_label(eps),
-                "log2_eps": math.log2(float(eps)),
-                "run": name,
-                **metrics,
-            })
+        for series, lr in lr_series(task, parameterization, width):
+            for eps in eps_grid:
+                name = run_name(task, parameterization, width, eps, lr=lr)
+                metrics = load_run(name, outputs_dir)
+                if metrics is None:
+                    print(f"[skip] no eval_reward yet for {name}")
+                    continue
+                records.append({
+                    "parameterization": parameterization,
+                    "hidden_size": width,
+                    "series": series,
+                    "grpo_lr": lr,
+                    "epsilon": eps,
+                    "eps_value": float(eps),
+                    "eps_label": eps_label(eps),
+                    "log2_eps": math.log2(float(eps)),
+                    "run": name,
+                    **metrics,
+                })
     return records
 
 
@@ -232,8 +249,26 @@ def best_record(rows):
 
 
 def by_width(records):
-    return {w: sorted((r for r in records if r["hidden_size"] == w), key=lambda r: r["eps_value"])
-            for w in sorted({r["hidden_size"] for r in records})}
+    """Main-series rows per width (series ''), the input of the transfer analysis."""
+    main = [r for r in records if not r.get("series")]
+    return {w: sorted((r for r in main if r["hidden_size"] == w), key=lambda r: r["eps_value"])
+            for w in sorted({r["hidden_size"] for r in main})}
+
+
+def by_group(records):
+    """All rows per (width, series), main series first within a width."""
+    keys = sorted({(r["hidden_size"], r.get("series", "")) for r in records})
+    return {k: sorted((r for r in records if (r["hidden_size"], r.get("series", "")) == k),
+                      key=lambda r: r["eps_value"]) for k in keys}
+
+
+def group_label(width, series):
+    return f"width {width}" + (f" ({series})" if series else "")
+
+
+def group_style(series):
+    """Controls (non-main series) are drawn thinner and semi-transparent."""
+    return {} if not series else {"alpha": 0.6, "linewidth": 1.2}
 
 
 def _eps_axis(ax, eps_grid=EPS):
@@ -259,13 +294,14 @@ def _plot_curve(ax, rows, color, linestyle, marker, label, circle_best=True):
 
 def draw_transfer_curve(task, parameterization, records, out_path):
     fig, (ax_eps, ax_step) = plt.subplots(1, 2, figsize=(13, 4.5))
-    for width, rows in by_width(records).items():
+    for (width, series), rows in by_group(records).items():
         color = WIDTH_COLORS.get(width)
-        _plot_curve(ax_eps, rows, color, "-", "o",
-                    f"hidden size {width} (lr {rows[0]['grpo_lr']})")
+        _plot_curve(ax_eps, rows, color, "-" if not series else ":", "o" if not series else "^",
+                    f"hidden size {width} (lr {rows[0]['grpo_lr']}{', ' + series if series else ''})")
         for i, r in enumerate(rows):
             ax_step.plot(r["steps"], r["rewards"], linestyle=EPS_LINESTYLES[i % len(EPS_LINESTYLES)],
-                         marker=".", color=color, label=f"width {width}, eps {r['eps_label']}")
+                         marker=".", color=color, **group_style(series),
+                         label=f"{group_label(width, series)}, eps {r['eps_label']}")
     _eps_axis(ax_eps)
     ax_eps.set_ylabel(f"{task['reward_label']}, mean of last 2 evals")
     ax_eps.set_title("Late eval reward vs clip coefficient")
@@ -289,10 +325,10 @@ def draw_transfer_curve(task, parameterization, records, out_path):
 def draw_comparison(task, by_param, out_path):
     fig, ax = plt.subplots(figsize=(8, 6))
     for parameterization, records in by_param.items():
-        for width, rows in by_width(records).items():
-            _plot_curve(ax, rows, WIDTH_COLORS.get(width), PARAM_STYLES[parameterization],
-                        PARAM_MARKERS[parameterization],
-                        f"{PARAM_LABELS[parameterization]}, width {width}")
+        for (width, series), rows in by_group(records).items():
+            _plot_curve(ax, rows, WIDTH_COLORS.get(width), PARAM_STYLES[parameterization] if not series else ":",
+                        PARAM_MARKERS[parameterization] if not series else "^",
+                        f"{PARAM_LABELS[parameterization]}, {group_label(width, series)}")
     _eps_axis(ax)
     ax.set_ylabel(f"{task['reward_label']}, mean of last 2 evals")
     ax.set_title(f"GRPO clip-coefficient transfer: {task['title']} (depth 8, mu={MU})\n"
@@ -310,18 +346,18 @@ def draw_clip_fraction(task, by_param, out_path):
     reward curves normalised by their per-width peak, so transfer reads off directly."""
     fig, (ax_clip, ax_norm) = plt.subplots(1, 2, figsize=(13, 4.5))
     for parameterization, records in by_param.items():
-        for width, rows in by_width(records).items():
+        for (width, series), rows in by_group(records).items():
             color = WIDTH_COLORS.get(width)
-            label = f"{PARAM_LABELS[parameterization]}, width {width}"
+            label = f"{PARAM_LABELS[parameterization]}, {group_label(width, series)}"
+            ls = PARAM_STYLES[parameterization] if not series else ":"
+            mk = PARAM_MARKERS[parameterization] if not series else "^"
             ax_clip.plot([r["eps_value"] for r in rows], [r["clip_region_offpolicy"] for r in rows],
-                         marker=PARAM_MARKERS[parameterization], linestyle=PARAM_STYLES[parameterization],
-                         color=color, label=label)
+                         marker=mk, linestyle=ls, color=color, label=label, **group_style(series))
             best = best_record(rows)
             if best is not None:
                 ax_norm.plot([r["eps_value"] for r in rows],
                              [r["late_eval_reward"] / best["late_eval_reward"] for r in rows],
-                             marker=PARAM_MARKERS[parameterization], linestyle=PARAM_STYLES[parameterization],
-                             color=color, label=label)
+                             marker=mk, linestyle=ls, color=color, label=label, **group_style(series))
     _eps_axis(ax_clip)
     ax_clip.set_yscale("log")
     ax_clip.set_ylabel("clipped-token fraction (off-policy iteration)")
@@ -340,7 +376,7 @@ def draw_clip_fraction(task, by_param, out_path):
     print(f"saved {out_path}")
 
 
-SUMMARY_COLUMNS = ["parameterization", "hidden_size", "grpo_lr", "epsilon", "eps_label", "late_eval_reward",
+SUMMARY_COLUMNS = ["parameterization", "hidden_size", "series", "grpo_lr", "epsilon", "eps_label", "late_eval_reward",
                    "final_eval_reward", "best_eval_reward", "best_step", "first_eval_reward", "collapsed",
                    "n_evals", "last_step", "n_eval_prompts", "clip_region_mean", "clip_low_mean",
                    "clip_high_mean", "clip_region_offpolicy", "late_clip_region_mean", "late_train_reward",
@@ -353,7 +389,7 @@ def write_summary(by_param, out_path):
         writer = csv.DictWriter(fh, fieldnames=SUMMARY_COLUMNS, extrasaction="ignore")
         writer.writeheader()
         for records in by_param.values():
-            for r in sorted(records, key=lambda r: (r["hidden_size"], r["eps_value"])):
+            for r in sorted(records, key=lambda r: (r["hidden_size"], r.get("series", ""), r["eps_value"])):
                 writer.writerow({**r, "collapsed": r["late_eval_reward"] < COLLAPSE_THRESHOLD})
     print(f"saved {out_path}")
 

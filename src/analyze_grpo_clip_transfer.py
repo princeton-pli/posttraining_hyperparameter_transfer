@@ -46,7 +46,7 @@ import matplotlib.pyplot as plt
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plot_grpo_clip_transfer import (  # noqa: E402
-    EPS, MU, OUTPUTS, PARAM_MARKERS, PARAM_STYLES, PARAMS, TASKS, by_width, eps_label, load_sweep,
+    EPS, MU, OUTPUTS, PARAM_MARKERS, PARAM_STYLES, PARAMS, TASKS, by_group, by_width, eps_label, load_sweep,
 )
 from plot_grpo_task_lr_transfer import COLLAPSE_THRESHOLD, PARAM_LABELS, REPO_ROOT, WIDTH_COLORS  # noqa: E402
 from analyze_grpo_task_transfer import analyze_sweep, interp  # noqa: E402
@@ -106,12 +106,12 @@ def pct(v):
 
 
 # --------------------------------------------------------------------------- per sweep
-def analyze_width(task_name, parameterization, width, rows):
+def analyze_width(task_name, parameterization, width, rows, series=""):
     pts = points(rows)
     a = analyze_sweep(pts)
     healthy = [p for p in pts if not p["collapsed"]]
     row = {
-        "task": task_name, "parameterization": parameterization, "hidden_size": width,
+        "task": task_name, "parameterization": parameterization, "hidden_size": width, "series": series,
         "grpo_lr": rows[0]["grpo_lr"], "mu": MU, "n_eps": len(pts), "n_healthy": len(healthy),
     }
     for p in pts:
@@ -328,7 +328,8 @@ def write_summary(sweep_rows, transfer_rows, out_dir):
     lines.append("")
     body = []
     for s in sweep_rows:
-        cells = [TASKS[s["task"]]["title"], PARAM_LABELS[s["parameterization"]], s["hidden_size"], s["grpo_lr"]]
+        wlabel = f"{s['hidden_size']} ({s['series']})" if s.get("series") else s["hidden_size"]
+        cells = [TASKS[s["task"]]["title"], PARAM_LABELS[s["parameterization"]], wlabel, s["grpo_lr"]]
         cells += [pct(s.get(f"clip_offpolicy_{eps_label(e)}", NAN)) for e in EPS]
         cells.append(pow2_label(s.get("log2eps_at_clip5pct", NAN)))
         cells.append(pow2_label(s.get("log2eps_at_clip1pct", NAN)))
@@ -339,11 +340,12 @@ def write_summary(sweep_rows, transfer_rows, out_dir):
     lines.append("")
     body = []
     for s in sweep_rows:
+        wlabel = f"{s['hidden_size']} ({s['series']})" if s.get("series") else s["hidden_size"]
         if "best_eps" not in s:
-            body.append([TASKS[s["task"]]["title"], PARAM_LABELS[s["parameterization"]], s["hidden_size"],
+            body.append([TASKS[s["task"]]["title"], PARAM_LABELS[s["parameterization"]], wlabel,
                          f"{s['n_healthy']}/{s['n_eps']}", "–", "–", "–", "–", "–", "–"])
             continue
-        body.append([TASKS[s["task"]]["title"], PARAM_LABELS[s["parameterization"]], s["hidden_size"],
+        body.append([TASKS[s["task"]]["title"], PARAM_LABELS[s["parameterization"]], wlabel,
                      f"{s['n_healthy']}/{s['n_eps']}", f"{s['best_eps']} ({s['best_reward']:.3f} ± {s['best_se']:.3f})",
                      f"{s['worst_healthy_eps']} ({s['worst_healthy_reward']:.3f})", fmt(s["range_over_se"], 1),
                      s["within_1se_of_best"], pct(s["drop_1oct_mean"]), pow2_label(s["collapse_log2eps"])])
@@ -377,6 +379,11 @@ def main():
                 row, a, pts = analyze_width(task_name, parameterization, width, rows)
                 sweep_rows.append(row)
                 sweeps[width] = (row, a, pts)
+            # control series (e.g. a matched-lr rerun at one width): reported, not used for transfer
+            for (width, series), rows in by_group(records).items():
+                if series:
+                    row, _, _ = analyze_width(task_name, parameterization, width, rows, series=series)
+                    sweep_rows.append(row)
             all_sweeps[(task_name, parameterization)] = sweeps
             transfer_rows.append(analyze_transfer(task_name, parameterization, sweeps))
     if not sweep_rows:
