@@ -359,12 +359,25 @@ def configure_custom_llama_config(config, model_args: ModelArguments):
     if int(model_args.set_hidden_size) > 0:
         config.hidden_size = int(model_args.set_hidden_size)
 
+    # The template config (Llama-3.2-1B) hard-codes intermediate_size=8192. Derive the
+    # MLP width from the *actual* hidden size so it scales with width; otherwise every
+    # width gets the same 8192-wide MLP and width-transfer experiments are not what
+    # they claim to be.
+    mlp_ratio = float(getattr(model_args, "mlp_ratio", 4.0))
+    if int(getattr(model_args, "set_intermediate_size", -1)) > 0:
+        config.intermediate_size = int(model_args.set_intermediate_size)
+    else:
+        config.intermediate_size = int(round(mlp_ratio * config.hidden_size))
+
     if config.proper_scaling:
         config.beta0 = 1.0
         config.tie_word_embeddings = False
         config.attention_scale_exp = 1.0
+        # Base MLP width for down_proj fan-in scaling: same ratio applied to the base
+        # hidden size, unless given explicitly.
         config.base_intermediate_size = int(
-            getattr(model_args, "base_intermediate_size", None) or config.intermediate_size
+            getattr(model_args, "base_intermediate_size", None)
+            or round(mlp_ratio * config.base_hidden_size)
         )
         config.output_mult = float(getattr(model_args, "output_mult", 1.0))
     return config

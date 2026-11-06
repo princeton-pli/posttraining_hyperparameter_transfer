@@ -414,10 +414,12 @@ def main():
             f"  model         : {training_args.model_name_or_path} "
             f"(from_pretrained={training_args.from_pretrained}, scaling={use_custom_scaling})",
             f"  architecture  : hidden={cfg.hidden_size} layers={cfg.num_hidden_layers} "
-            f"heads={cfg.num_attention_heads} vocab={cfg.vocab_size}  params={n_params/1e6:.1f}M",
+            f"heads={cfg.num_attention_heads} intermediate={cfg.intermediate_size} "
+            f"vocab={cfg.vocab_size}  params={n_params/1e6:.1f}M",
             (f"  completep     : proper_scaling={getattr(cfg, 'proper_scaling', True)} "
              f"base_hidden={getattr(cfg, 'base_hidden_size', '-')} "
              f"base_layers={getattr(cfg, 'base_num_hidden_layers', '-')} "
+             f"base_intermediate={getattr(cfg, 'base_intermediate_size', '-')} "
              f"depth_alpha={getattr(cfg, 'depth_alpha', '-')} "
              f"output_mult={getattr(cfg, 'output_mult', '-')}") if use_custom_scaling else "",
             f"  task          : {task.name} "

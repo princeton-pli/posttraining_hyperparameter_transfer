@@ -43,6 +43,21 @@ class ModelArguments:
         default=-1,
         metadata={"help": "Set hidden size for the model."},
     )
+    mlp_ratio: float = field(
+        default=4.0,
+        metadata={
+            "help": (
+                "intermediate_size / hidden_size for from-scratch models. The MLP width "
+                "is derived from the (possibly overridden) hidden size so it scales with "
+                "width instead of staying at the template value. Ignored when "
+                "set_intermediate_size > 0."
+            )
+        },
+    )
+    set_intermediate_size: int = field(
+        default=-1,
+        metadata={"help": "Explicitly set the MLP intermediate size (overrides mlp_ratio)."},
+    )
     set_num_hidden_layers: int = field(
         default=-1,
         metadata={"help": "Set number of hidden layers for the model."},

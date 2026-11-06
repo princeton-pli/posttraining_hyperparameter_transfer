@@ -59,6 +59,8 @@ base_hidden_size=${base_hidden_size:-""}
 base_num_hidden_layers=${base_num_hidden_layers:-""}
 base_intermediate_size=${base_intermediate_size:-""}
 set_hidden_size=${set_hidden_size:-""}
+set_intermediate_size=${set_intermediate_size:-""}
+mlp_ratio=${mlp_ratio:-""}
 set_num_hidden_layers=${set_num_hidden_layers:-""}
 set_num_attention_heads=${set_num_attention_heads:-""}
 
@@ -240,6 +242,8 @@ OPTIONAL_ARGS=""
 [ -n "${base_num_hidden_layers}" ]  && OPTIONAL_ARGS="${OPTIONAL_ARGS} --base_num_hidden_layers ${base_num_hidden_layers}"
 [ -n "${base_intermediate_size}" ]  && OPTIONAL_ARGS="${OPTIONAL_ARGS} --base_intermediate_size ${base_intermediate_size}"
 [ -n "${set_hidden_size}" ]         && OPTIONAL_ARGS="${OPTIONAL_ARGS} --set_hidden_size ${set_hidden_size}"
+[ -n "${set_intermediate_size}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --set_intermediate_size ${set_intermediate_size}"
+[ -n "${mlp_ratio}" ]               && OPTIONAL_ARGS="${OPTIONAL_ARGS} --mlp_ratio ${mlp_ratio}"
 [ -n "${set_num_hidden_layers}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --set_num_hidden_layers ${set_num_hidden_layers}"
 [ -n "${set_num_attention_heads}" ] && OPTIONAL_ARGS="${OPTIONAL_ARGS} --set_num_attention_heads ${set_num_attention_heads}"
 
