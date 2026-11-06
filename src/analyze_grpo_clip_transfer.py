@@ -52,7 +52,7 @@ from plot_grpo_task_lr_transfer import COLLAPSE_THRESHOLD, PARAM_LABELS, REPO_RO
 from analyze_grpo_task_transfer import analyze_sweep, interp  # noqa: E402
 
 OUT_DIR = REPO_ROOT / "results" / "grpo_all_tasks" / "clip_transfer"
-TASK_ORDER = ["gsm8k", "numina"]
+TASK_ORDER = ["gsm8k", "numina", "kodcode", "wikisql", "if"]   # tasks present on disk are analysed; others skipped
 WIDTHS = (512, 1024, 2048)
 REF_WIDTH = 512
 DEFAULT_EPS = 0.2            # TRL / PPO default, the value every LR sweep used (inactive there)

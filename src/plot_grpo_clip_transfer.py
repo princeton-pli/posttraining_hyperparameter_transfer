@@ -19,7 +19,7 @@ Outputs per task (results/grpo_<task>_clip_transfer/):
   summary.csv                   one row per run
 
 Usage:
-    python src/plot_grpo_clip_transfer.py                 # both tasks
+    python src/plot_grpo_clip_transfer.py                 # every task
     python src/plot_grpo_clip_transfer.py --task gsm8k
     python src/plot_grpo_clip_transfer.py --outputs-dir /other/outputs   # e.g. a test tree
 """
@@ -122,6 +122,102 @@ TASKS = {
             },
         },
     },
+    # kodcode / wikisql / if (added 2026-10-19): the CompleteP arm uses ONE lr at all widths (the 512
+    # LR-sweep optimum if it equals the 1024 one, else the 1024 optimum -> 2^-13 for all three tasks);
+    # the baseline arm keeps its per-width optimum. 2048 CompleteP is the pre1e-3 chain.
+    "kodcode": {
+        "title": "KodCode",
+        "reward_label": "Eval reward (unit-test pass rate)",
+        "output_dir": "results/grpo_kodcode_clip_transfer",
+        "lr": {"completep": {512: "0.0001220703125", 1024: "0.0001220703125", 2048: "0.0001220703125"},
+               "baseline": {512: "0.0001220703125", 1024: "0.00006103515625", 2048: "0.00006103515625"}},
+        "runs": {
+            "completep": {
+                512: ("grpo_finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+                      "_KodCode-Light-RL-10K_lr1e-3_kodcode_512_depth8_lr{lr}"
+                      "_ng8_kodcode_sft_512_depth8_mu{mu}_eps{eps}_lr{lr}"),
+                1024: ("grpo_finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+                       "_KodCode-Light-RL-10K_lr1e-3_kodcode_1024_depth8_lr{lr}"
+                       "_ng8_kodcode_sft_1024_depth8_mu{mu}_eps{eps}_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3"
+                       "_KodCode-Light-RL-10K_lr1e-3_kodcode_2048_depth8_lr{lr}"
+                       "_ng8_kodcode_sft_2048_depth8_pre1e-3_mu{mu}_eps{eps}_lr{lr}"),
+            },
+            "baseline": {
+                512: ("grpo_finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+                      "_KodCode-Light-RL-10K_lr1e-3_kodcode_512_depth8_baseline_lr{lr}"
+                      "_ng8_kodcode_sft_512_depth8_baseline_mu{mu}_eps{eps}_lr{lr}"),
+                1024: ("grpo_finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+                       "_KodCode-Light-RL-10K_lr3e-4_kodcode_1024_depth8_baseline_lr{lr}"
+                       "_ng8_kodcode_sft_1024_depth8_baseline_mu{mu}_eps{eps}_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr5e-4_2048_depth8_baseline_38601steps_fineweb_lr5e-4"
+                       "_KodCode-Light-RL-10K_lr5e-4_kodcode_2048_depth8_baseline_lr{lr}"
+                       "_ng8_kodcode_sft_2048_depth8_baseline_mu{mu}_eps{eps}_lr{lr}"),
+            },
+        },
+    },
+    "wikisql": {
+        "title": "WikiSQL",
+        "reward_label": "Eval reward (SQL exact match)",
+        "output_dir": "results/grpo_wikisql_clip_transfer",
+        "lr": {"completep": {512: "0.0001220703125", 1024: "0.0001220703125", 2048: "0.0001220703125"},
+               "baseline": {512: "0.00006103515625", 1024: "0.00006103515625", 2048: "0.000030517578125"}},
+        "runs": {
+            "completep": {
+                512: ("grpo_finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+                      "_wikisql_lr5e-4_512_depth8_lr{lr}"
+                      "_ng8_wikisql_gen8_depth8_512_mu{mu}_eps{eps}_lr{lr}"),
+                1024: ("grpo_finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+                       "_wikisql_lr5e-4_1024_depth8_lr{lr}"
+                       "_ng8_wikisql_gen8_depth8_1024_mu{mu}_eps{eps}_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3"
+                       "_wikisql_lr5e-4_2048_depth8_lr{lr}"
+                       "_ng8_wikisql_gen8_depth8_2048_pre1e-3_mu{mu}_eps{eps}_lr{lr}"),
+            },
+            "baseline": {
+                512: ("grpo_finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+                      "_wikisql_lr5e-4_512_depth8_baseline_lr{lr}"
+                      "_ng8_wikisql_gen8_depth8_512_baseline_mu{mu}_eps{eps}_lr{lr}"),
+                1024: ("grpo_finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+                       "_wikisql_lr5e-4_1024_depth8_baseline_lr{lr}"
+                       "_ng8_wikisql_gen8_depth8_1024_baseline_mu{mu}_eps{eps}_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr5e-4_2048_depth8_baseline_38601steps_fineweb_lr5e-4"
+                       "_wikisql_lr5e-4_2048_depth8_baseline_lr{lr}"
+                       "_ng8_wikisql_gen8_depth8_2048_baseline_mu{mu}_eps{eps}_lr{lr}"),
+            },
+        },
+    },
+    "if": {
+        "title": "instruction following",
+        "reward_label": "Eval reward (constraints satisfied)",
+        "output_dir": "results/grpo_if_clip_transfer",
+        "lr": {"completep": {512: "0.0001220703125", 1024: "0.0001220703125", 2048: "0.0001220703125"},
+               "baseline": {512: "0.00006103515625", 1024: "0.0001220703125", 2048: "0.00006103515625"}},
+        "runs": {
+            "completep": {
+                512: ("grpo_finetune_pretrain_llama_lr1e-3_512_depth8_9650steps_fineweb_lr1e-3"
+                      "_IF_multi_constraints_upto5_SFT_lr5e-4_if_512_depth8_lr{lr}"
+                      "_ng8_if_sft_512_depth8_mu{mu}_eps{eps}_lr{lr}"),
+                1024: ("grpo_finetune_pretrain_llama_lr1e-3_1024_depth8_19301steps_fineweb_lr1e-3"
+                       "_IF_multi_constraints_upto5_SFT_lr5e-4_if_1024_depth8_lr{lr}"
+                       "_ng8_if_sft_1024_depth8_mu{mu}_eps{eps}_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr1e-3_2048_depth8_200k_fineweb_wd_lr1e-3"
+                       "_IF_multi_constraints_upto5_SFT_lr5e-4_if_2048_depth8_lr{lr}"
+                       "_ng8_if_sft_2048_depth8_pre1e-3_mu{mu}_eps{eps}_lr{lr}"),
+            },
+            "baseline": {
+                512: ("grpo_finetune_pretrain_llama_lr5e-4_512_depth8_baseline_9650steps_fineweb_lr5e-4"
+                      "_IF_multi_constraints_upto5_SFT_lr5e-4_if_512_depth8_baseline_lr{lr}"
+                      "_ng8_if_sft_512_depth8_baseline_mu{mu}_eps{eps}_lr{lr}"),
+                1024: ("grpo_finetune_pretrain_llama_lr5e-4_1024_depth8_baseline_19301steps_fineweb_lr5e-4"
+                       "_IF_multi_constraints_upto5_SFT_lr5e-4_if_1024_depth8_baseline_lr{lr}"
+                       "_ng8_if_sft_1024_depth8_baseline_mu{mu}_eps{eps}_lr{lr}"),
+                2048: ("grpo_finetune_pretrain_llama_lr5e-4_2048_depth8_baseline_38601steps_fineweb_lr5e-4"
+                       "_IF_multi_constraints_upto5_SFT_lr5e-4_if_2048_depth8_baseline_lr{lr}"
+                       "_ng8_if_sft_2048_depth8_baseline_mu{mu}_eps{eps}_lr{lr}"),
+            },
+        },
+    },
 }
 
 
@@ -163,8 +259,10 @@ def load_run(name, outputs_dir=OUTPUTS):
     (low = ratio < 1 - eps with negative advantage, high = ratio > 1 + eps with
     positive advantage).  The first of the MU iterations on each generation
     batch is exactly on-policy (ratio 1, nothing clipped), so the logged value
-    is about 1/MU of the clipped fraction on the off-policy iteration(s); the
-    *_offpolicy fields rescale by MU under that assumption.
+    is about (MU - 1)/MU of the mean clipped fraction over the MU - 1 off-policy
+    iterations; the *_offpolicy fields rescale by MU/(MU - 1) under that
+    assumption (an earlier version multiplied by MU, i.e. reported the sum over
+    the off-policy iterations, which exceeds 100% on long-completion tasks).
     """
     run_dir = Path(outputs_dir) / name
     if not run_dir.is_dir():
@@ -207,9 +305,9 @@ def load_run(name, outputs_dir=OUTPUTS):
         "clip_region_mean": clip_region,
         "clip_low_mean": clip_low,
         "clip_high_mean": clip_high,
-        "clip_region_offpolicy": clip_region * MU,
-        "clip_low_offpolicy": clip_low * MU,
-        "clip_high_offpolicy": clip_high * MU,
+        "clip_region_offpolicy": clip_region * MU / (MU - 1),
+        "clip_low_offpolicy": clip_low * MU / (MU - 1),
+        "clip_high_offpolicy": clip_high * MU / (MU - 1),
         "late_clip_region_mean": _late_mean(trains_all, "clip_ratio/region_mean", 3),
         "late_train_reward": _late_mean(trains, "reward", 3),
         "late_train_entropy": _late_mean(trains, "entropy", 3),
@@ -361,7 +459,7 @@ def draw_clip_fraction(task, by_param, out_path):
     _eps_axis(ax_clip)
     ax_clip.set_yscale("log")
     ax_clip.set_ylabel("clipped-token fraction (off-policy iteration)")
-    ax_clip.set_title(f"How often the clip binds  ({MU} x logged clip_ratio/region_mean)")
+    ax_clip.set_title(f"How often the clip binds  ({MU}/{MU - 1} x logged clip_ratio/region_mean = mean over off-policy iterations)")
     ax_clip.grid(alpha=0.3, which="both")
     ax_clip.legend(fontsize=8)
     _eps_axis(ax_norm)
@@ -419,7 +517,7 @@ def plot_task(name, outputs_dir=OUTPUTS, results_root=REPO_ROOT):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--task", action="append", choices=sorted(TASKS),
-                        help="task to plot (repeatable); defaults to both")
+                        help="task to plot (repeatable); defaults to all")
     parser.add_argument("--outputs-dir", default=str(OUTPUTS), help="directory holding the run dirs")
     parser.add_argument("--results-root", default=str(REPO_ROOT),
                         help="root under which results/grpo_<task>_clip_transfer/ is written")
