@@ -39,6 +39,16 @@ class ModelArguments:
         default=1.0,
         metadata={"help": "Constant CompleteP LM-head output multiplier."},
     )
+    template_config: str = field(
+        default="meta-llama/Llama-3.2-1B",
+        metadata={
+            "help": (
+                "HF config used as the architecture template for from-scratch custom "
+                "llama models (hidden/intermediate/layers/heads/kv-heads/head_dim/rope). "
+                "set_* and mlp_ratio are applied on top of it."
+            )
+        },
+    )
     set_hidden_size: int = field(
         default=-1,
         metadata={"help": "Set hidden size for the model."},

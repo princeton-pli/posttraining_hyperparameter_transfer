@@ -1,0 +1,185 @@
+# mlp4_10B chain, stage 3: GRPO pow2 LR sweep, gsm8k completep width 512
+# (afterany the 3 SFT jobs; best finished SFT run picked at job start)
+
+runs:
+  - RUN_TAG: "gen8_depth8_512_mlp4_10B_lr2pow-15"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_gsm8k_512_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr5e-4_gsm8k_512_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr1e-3_gsm8k_512_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr3e-3_gsm8k_512_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    learning_rate: "0.000030517578125"
+    max_steps: 3000
+    per_device_train_batch_size: 2
+    run_name_postfix: "gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.000030517578125"
+    project_name: "posttraining-grpo-gsm8k"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_gsm8k_512_completep_lr0.000030517578125_ng8_gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.000030517578125"
+    SBATCH_ARGS: "--time=12:00:00"
+
+  - RUN_TAG: "gen8_depth8_512_mlp4_10B_lr2pow-14"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_gsm8k_512_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr5e-4_gsm8k_512_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr1e-3_gsm8k_512_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr3e-3_gsm8k_512_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    learning_rate: "0.00006103515625"
+    max_steps: 3000
+    per_device_train_batch_size: 2
+    run_name_postfix: "gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.00006103515625"
+    project_name: "posttraining-grpo-gsm8k"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_gsm8k_512_completep_lr0.00006103515625_ng8_gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.00006103515625"
+    SBATCH_ARGS: "--time=12:00:00"
+
+  - RUN_TAG: "gen8_depth8_512_mlp4_10B_lr2pow-13"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_gsm8k_512_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr5e-4_gsm8k_512_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr1e-3_gsm8k_512_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr3e-3_gsm8k_512_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    learning_rate: "0.0001220703125"
+    max_steps: 3000
+    per_device_train_batch_size: 2
+    run_name_postfix: "gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.0001220703125"
+    project_name: "posttraining-grpo-gsm8k"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_gsm8k_512_completep_lr0.0001220703125_ng8_gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.0001220703125"
+    SBATCH_ARGS: "--time=12:00:00"
+
+  - RUN_TAG: "gen8_depth8_512_mlp4_10B_lr2pow-12"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_gsm8k_512_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr5e-4_gsm8k_512_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr1e-3_gsm8k_512_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr3e-3_gsm8k_512_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    learning_rate: "0.000244140625"
+    max_steps: 3000
+    per_device_train_batch_size: 2
+    run_name_postfix: "gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.000244140625"
+    project_name: "posttraining-grpo-gsm8k"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_gsm8k_512_completep_lr0.000244140625_ng8_gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.000244140625"
+    SBATCH_ARGS: "--time=12:00:00"
+
+  - RUN_TAG: "gen8_depth8_512_mlp4_10B_lr2pow-11"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_gsm8k_512_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr5e-4_gsm8k_512_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr1e-3_gsm8k_512_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr3e-3_gsm8k_512_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    learning_rate: "0.00048828125"
+    max_steps: 3000
+    per_device_train_batch_size: 2
+    run_name_postfix: "gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.00048828125"
+    project_name: "posttraining-grpo-gsm8k"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_gsm8k_512_completep_lr0.00048828125_ng8_gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.00048828125"
+    SBATCH_ARGS: "--time=12:00:00"
+
+  - RUN_TAG: "gen8_depth8_512_mlp4_10B_lr2pow-10"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_gsm8k_512_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr5e-4_gsm8k_512_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr1e-3_gsm8k_512_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr3e-3_gsm8k_512_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    learning_rate: "0.0009765625"
+    max_steps: 3000
+    per_device_train_batch_size: 2
+    run_name_postfix: "gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.0009765625"
+    project_name: "posttraining-grpo-gsm8k"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_gsm8k_512_completep_lr0.0009765625_ng8_gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.0009765625"
+    SBATCH_ARGS: "--time=12:00:00"
+
+  - RUN_TAG: "gen8_depth8_512_mlp4_10B_lr2pow-9"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_gsm8k_512_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr5e-4_gsm8k_512_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr1e-3_gsm8k_512_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_512_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_GSM8k-Aug_lr3e-3_gsm8k_512_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "/home/ydong/data/gsm8k-aug/train"
+    eval_dataset_path: "/home/ydong/data/gsm8k-aug/test"
+    train_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_train_tokenized"
+    eval_tokenized_cache: "/home/ydong/data/gsm8k-aug_grpo_eval_tokenized"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    learning_rate: "0.001953125"
+    max_steps: 3000
+    per_device_train_batch_size: 2
+    run_name_postfix: "gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.001953125"
+    project_name: "posttraining-grpo-gsm8k"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_gsm8k_512_completep_lr0.001953125_ng8_gsm8k_aug_gen8_depth8_512_mlp4_10B_lr0.001953125"
+    SBATCH_ARGS: "--time=12:00:00"

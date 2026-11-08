@@ -1,0 +1,178 @@
+# mlp4_10B chain, stage 3: GRPO pow2 LR sweep, numina completep width 2048
+# (afterany the 3 SFT jobs; best finished SFT run picked at job start)
+
+runs:
+  - RUN_TAG: "grpo_numina_2048_depth8_500steps_mlp4_10B_lr2pow-17"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_numina_2048_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr5e-4_numina_2048_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr1e-3_numina_2048_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr3e-3_numina_2048_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "AI-MO/NuminaMath-CoT"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "qwen_math_boxed"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    eval_steps: 100
+    save_steps: 250
+    logging_steps: 50
+    learning_rate: "0.00000762939453125"
+    max_steps: 500
+    per_device_train_batch_size: 1
+    run_name_postfix: "numina_2048_depth8_500steps_mlp4_10B_lr0.00000762939453125"
+    project_name: "posttraining-grpo-math"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_numina_2048_completep_lr0.00000762939453125_ng8_numina_2048_depth8_500steps_mlp4_10B_lr0.00000762939453125"
+    SBATCH_ARGS: "--time=08:00:00"
+
+  - RUN_TAG: "grpo_numina_2048_depth8_500steps_mlp4_10B_lr2pow-16"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_numina_2048_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr5e-4_numina_2048_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr1e-3_numina_2048_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr3e-3_numina_2048_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "AI-MO/NuminaMath-CoT"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "qwen_math_boxed"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    eval_steps: 100
+    save_steps: 250
+    logging_steps: 50
+    learning_rate: "0.0000152587890625"
+    max_steps: 500
+    per_device_train_batch_size: 1
+    run_name_postfix: "numina_2048_depth8_500steps_mlp4_10B_lr0.0000152587890625"
+    project_name: "posttraining-grpo-math"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_numina_2048_completep_lr0.0000152587890625_ng8_numina_2048_depth8_500steps_mlp4_10B_lr0.0000152587890625"
+    SBATCH_ARGS: "--time=08:00:00"
+
+  - RUN_TAG: "grpo_numina_2048_depth8_500steps_mlp4_10B_lr2pow-15"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_numina_2048_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr5e-4_numina_2048_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr1e-3_numina_2048_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr3e-3_numina_2048_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "AI-MO/NuminaMath-CoT"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "qwen_math_boxed"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    eval_steps: 100
+    save_steps: 250
+    logging_steps: 50
+    learning_rate: "0.000030517578125"
+    max_steps: 500
+    per_device_train_batch_size: 1
+    run_name_postfix: "numina_2048_depth8_500steps_mlp4_10B_lr0.000030517578125"
+    project_name: "posttraining-grpo-math"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_numina_2048_completep_lr0.000030517578125_ng8_numina_2048_depth8_500steps_mlp4_10B_lr0.000030517578125"
+    SBATCH_ARGS: "--time=08:00:00"
+
+  - RUN_TAG: "grpo_numina_2048_depth8_500steps_mlp4_10B_lr2pow-14"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_numina_2048_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr5e-4_numina_2048_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr1e-3_numina_2048_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr3e-3_numina_2048_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "AI-MO/NuminaMath-CoT"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "qwen_math_boxed"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    eval_steps: 100
+    save_steps: 250
+    logging_steps: 50
+    learning_rate: "0.00006103515625"
+    max_steps: 500
+    per_device_train_batch_size: 1
+    run_name_postfix: "numina_2048_depth8_500steps_mlp4_10B_lr0.00006103515625"
+    project_name: "posttraining-grpo-math"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_numina_2048_completep_lr0.00006103515625_ng8_numina_2048_depth8_500steps_mlp4_10B_lr0.00006103515625"
+    SBATCH_ARGS: "--time=08:00:00"
+
+  - RUN_TAG: "grpo_numina_2048_depth8_500steps_mlp4_10B_lr2pow-13"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_numina_2048_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr5e-4_numina_2048_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr1e-3_numina_2048_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr3e-3_numina_2048_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "AI-MO/NuminaMath-CoT"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "qwen_math_boxed"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    eval_steps: 100
+    save_steps: 250
+    logging_steps: 50
+    learning_rate: "0.0001220703125"
+    max_steps: 500
+    per_device_train_batch_size: 1
+    run_name_postfix: "numina_2048_depth8_500steps_mlp4_10B_lr0.0001220703125"
+    project_name: "posttraining-grpo-math"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_numina_2048_completep_lr0.0001220703125_ng8_numina_2048_depth8_500steps_mlp4_10B_lr0.0001220703125"
+    SBATCH_ARGS: "--time=08:00:00"
+
+  - RUN_TAG: "grpo_numina_2048_depth8_500steps_mlp4_10B_lr2pow-12"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_numina_2048_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr5e-4_numina_2048_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr1e-3_numina_2048_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr3e-3_numina_2048_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "AI-MO/NuminaMath-CoT"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "qwen_math_boxed"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    eval_steps: 100
+    save_steps: 250
+    logging_steps: 50
+    learning_rate: "0.000244140625"
+    max_steps: 500
+    per_device_train_batch_size: 1
+    run_name_postfix: "numina_2048_depth8_500steps_mlp4_10B_lr0.000244140625"
+    project_name: "posttraining-grpo-math"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_numina_2048_completep_lr0.000244140625_ng8_numina_2048_depth8_500steps_mlp4_10B_lr0.000244140625"
+    SBATCH_ARGS: "--time=08:00:00"
+
+  - RUN_TAG: "grpo_numina_2048_depth8_500steps_mlp4_10B_lr2pow-11"
+    model_name_or_path: "/scratch/gpfs/WSAWIN/posttraining/sft_best_mlp4_10B_numina_2048_completep"
+    sft_candidates: "/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr5e-4_numina_2048_depth8_mlp4_10B_lr5e-4,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr1e-3_numina_2048_depth8_mlp4_10B_lr1e-3,/scratch/gpfs/WSAWIN/posttraining/finetune_pretrain_llama_lr1e-3_2048_depth8_19074steps_fineweb_mlp4_10B_lr1e-3_NuminaMath-CoT_lr3e-3_numina_2048_depth8_mlp4_10B_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "AI-MO/NuminaMath-CoT"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "qwen_math_boxed"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/numina-grpo-llama1b"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    eval_steps: 100
+    save_steps: 250
+    logging_steps: 50
+    learning_rate: "0.00048828125"
+    max_steps: 500
+    per_device_train_batch_size: 1
+    run_name_postfix: "numina_2048_depth8_500steps_mlp4_10B_lr0.00048828125"
+    project_name: "posttraining-grpo-math"
+    output_dir: "/scratch/gpfs/WSAWIN/posttraining/grpo_sft_best_mlp4_10B_numina_2048_completep_lr0.00048828125_ng8_numina_2048_depth8_500steps_mlp4_10B_lr0.00048828125"
+    SBATCH_ARGS: "--time=08:00:00"

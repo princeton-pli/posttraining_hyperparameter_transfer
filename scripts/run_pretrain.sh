@@ -51,6 +51,7 @@ output_mult=${output_mult:-""}
 base_hidden_size=${base_hidden_size:-""}
 base_num_hidden_layers=${base_num_hidden_layers:-""}
 base_intermediate_size=${base_intermediate_size:-""}
+template_config=${template_config:-""}
 set_hidden_size=${set_hidden_size:-""}
 set_intermediate_size=${set_intermediate_size:-""}
 mlp_ratio=${mlp_ratio:-""}
@@ -137,6 +138,26 @@ OPTIONAL_ARGS=""
 [ "$num_gpus" -gt 1 ]              && OPTIONAL_ARGS="${OPTIONAL_ARGS} --disable_tqdm True"
 [ -n "${tokenizer_name_or_path}" ] && OPTIONAL_ARGS="${OPTIONAL_ARGS} --tokenizer_name_or_path ${tokenizer_name_or_path}"
 [ -n "${num_hidden_layers}" ]      && OPTIONAL_ARGS="${OPTIONAL_ARGS} --num_hidden_layers ${num_hidden_layers}"
+# Auto-resume for chained segments (auto_resume=1): exit 0 if the run already
+# finished (train_results.json), else continue from the newest complete checkpoint
+# in output_dir (HF Trainer restores optimizer/scheduler/dataloader state).
+auto_resume=${auto_resume:-0}
+if [ "${auto_resume}" = "1" ]; then
+  if [ -f "${output_dir}/train_results.json" ]; then
+    echo "[INFO] auto_resume: ${output_dir} already has train_results.json; nothing to do."
+    exit 0
+  fi
+  latest_ckpt=""
+  for c in $(ls -d "${output_dir}"/checkpoint-* 2>/dev/null | sed -E 's/.*checkpoint-//' | sort -n -r); do
+    if [ -f "${output_dir}/checkpoint-${c}/trainer_state.json" ]; then latest_ckpt="${output_dir}/checkpoint-${c}"; break; fi
+  done
+  if [ -n "${latest_ckpt}" ]; then
+    resume_from_checkpoint="${latest_ckpt}"
+    echo "[INFO] auto_resume: resuming from ${resume_from_checkpoint}"
+  else
+    echo "[INFO] auto_resume: no complete checkpoint in ${output_dir}; starting from scratch"
+  fi
+fi
 [ -n "${resume_from_checkpoint}" ] && OPTIONAL_ARGS="${OPTIONAL_ARGS} --resume_from_checkpoint ${resume_from_checkpoint}"
 [ -n "${dataset_path}" ]           && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_path ${dataset_path}"
 [ -n "${dataset_name}" ]           && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_name ${dataset_name}"
@@ -165,6 +186,7 @@ fi
 [ -n "${base_hidden_size}" ]        && OPTIONAL_ARGS="${OPTIONAL_ARGS} --base_hidden_size ${base_hidden_size}"
 [ -n "${base_num_hidden_layers}" ]  && OPTIONAL_ARGS="${OPTIONAL_ARGS} --base_num_hidden_layers ${base_num_hidden_layers}"
 [ -n "${base_intermediate_size}" ]  && OPTIONAL_ARGS="${OPTIONAL_ARGS} --base_intermediate_size ${base_intermediate_size}"
+[ -n "${template_config}" ]         && OPTIONAL_ARGS="${OPTIONAL_ARGS} --template_config ${template_config}"
 [ -n "${set_hidden_size}" ]         && OPTIONAL_ARGS="${OPTIONAL_ARGS} --set_hidden_size ${set_hidden_size}"
 [ -n "${set_intermediate_size}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --set_intermediate_size ${set_intermediate_size}"
 [ -n "${mlp_ratio}" ]               && OPTIONAL_ARGS="${OPTIONAL_ARGS} --mlp_ratio ${mlp_ratio}"

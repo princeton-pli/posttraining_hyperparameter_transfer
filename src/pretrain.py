@@ -636,7 +636,7 @@ def main():
         model.config._attn_implementation = attn_impl
         config = model.config
     else:
-        config_name = "meta-llama/Llama-3.2-1B" if use_custom_model else training_args.model_name_or_path
+        config_name = model_args.template_config if use_custom_model else training_args.model_name_or_path
         config = AutoConfig.from_pretrained(config_name)
         if training_args.num_hidden_layers > 0:
             config.num_hidden_layers = training_args.num_hidden_layers

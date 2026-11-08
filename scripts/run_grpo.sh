@@ -206,6 +206,29 @@ project_name=${project_name:-"posttraining-grpo"}
 mkdir -p "${output_dir}"
 
 # ============================================================================
+# OPTIONAL: pick the best finished SFT run among candidates at job start.
+# Used by chained sweeps (SFT LR sweep -> GRPO) where the best SFT checkpoint
+# is unknown at submission time. model_name_or_path must then be an *alias*
+# path (a symlink location, never an existing real directory): the chosen run
+# dir is linked there, so run names stay stable and loading goes through it.
+# ============================================================================
+sft_candidates=${sft_candidates:-""}
+if [ -n "${sft_candidates}" ]; then
+  if [ -e "${model_name_or_path}" ] && [ ! -L "${model_name_or_path}" ]; then
+    echo "[ERROR] sft_candidates is set but model_name_or_path=${model_name_or_path} is a real path, not an alias" >&2
+    exit 1
+  fi
+  chosen=$(${PYTHON} scripts/select_best_sft.py --candidates "${sft_candidates}" --out "${output_dir}/selected_sft.json")
+  if [ -z "${chosen}" ]; then
+    echo "[ERROR] no finished SFT candidate among: ${sft_candidates}" >&2
+    exit 1
+  fi
+  mkdir -p "$(dirname "${model_name_or_path}")"
+  ln -sfn "${chosen}" "${model_name_or_path}"
+  echo "[INFO] Selected SFT checkpoint: ${chosen} -> ${model_name_or_path}"
+fi
+
+# ============================================================================
 # BUILD OPTIONAL ARGS
 # ============================================================================
 

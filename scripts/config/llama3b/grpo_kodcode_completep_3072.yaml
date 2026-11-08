@@ -1,0 +1,164 @@
+# llama3b chain, stage 3: GRPO pow2 LR sweep, kodcode completep width 3072
+# (afterany the 3 SFT jobs; best finished SFT run picked at job start)
+
+runs:
+  - RUN_TAG: "grpo_kodcode_sft_3072_depth28_mlp4_10B_lr2pow-17"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/sft_best_mlp4_10B_kodcode_3072_completep"
+    sft_candidates: "/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-4_kodcode_3072_depth28_mlp4_10B_lr1e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr3e-4_kodcode_3072_depth28_mlp4_10B_lr3e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-3_kodcode_3072_depth28_mlp4_10B_lr1e-3"
+    proper_scaling: "True"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    reward_mode: "auto"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+    seed: 42
+    num_generations: 8
+    total_batch_size: 128
+    filter_prompt_length: "False"
+    max_prompt_length: 1024
+    max_completion_length: 512
+    eval_holdout_size: 500
+    learning_rate: "0.00000762939453125"
+    max_steps: 1000
+    per_device_train_batch_size: 4
+    save_steps: 1000000
+    run_name_postfix: "kodcode_sft_3072_depth28_mlp4_10B_lr0.00000762939453125"
+    project_name: "posttraining-grpo-kodcode"
+    output_dir: "/scratch/gpfs/CSES/ydong/posttraining/outputs/grpo_sft_best_mlp4_10B_kodcode_3072_completep_lr0.00000762939453125_ng8_kodcode_sft_3072_depth28_mlp4_10B_lr0.00000762939453125"
+    SBATCH_ARGS: "--partition=ailab --account=jthompson --cpus-per-gpu=8 --gres=gpu:4 --mem-per-gpu=60G --time=12:00:00"
+
+  - RUN_TAG: "grpo_kodcode_sft_3072_depth28_mlp4_10B_lr2pow-16"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/sft_best_mlp4_10B_kodcode_3072_completep"
+    sft_candidates: "/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-4_kodcode_3072_depth28_mlp4_10B_lr1e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr3e-4_kodcode_3072_depth28_mlp4_10B_lr3e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-3_kodcode_3072_depth28_mlp4_10B_lr1e-3"
+    proper_scaling: "True"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    reward_mode: "auto"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+    seed: 42
+    num_generations: 8
+    total_batch_size: 128
+    filter_prompt_length: "False"
+    max_prompt_length: 1024
+    max_completion_length: 512
+    eval_holdout_size: 500
+    learning_rate: "0.0000152587890625"
+    max_steps: 1000
+    per_device_train_batch_size: 4
+    save_steps: 1000000
+    run_name_postfix: "kodcode_sft_3072_depth28_mlp4_10B_lr0.0000152587890625"
+    project_name: "posttraining-grpo-kodcode"
+    output_dir: "/scratch/gpfs/CSES/ydong/posttraining/outputs/grpo_sft_best_mlp4_10B_kodcode_3072_completep_lr0.0000152587890625_ng8_kodcode_sft_3072_depth28_mlp4_10B_lr0.0000152587890625"
+    SBATCH_ARGS: "--partition=ailab --account=jthompson --cpus-per-gpu=8 --gres=gpu:4 --mem-per-gpu=60G --time=12:00:00"
+
+  - RUN_TAG: "grpo_kodcode_sft_3072_depth28_mlp4_10B_lr2pow-15"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/sft_best_mlp4_10B_kodcode_3072_completep"
+    sft_candidates: "/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-4_kodcode_3072_depth28_mlp4_10B_lr1e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr3e-4_kodcode_3072_depth28_mlp4_10B_lr3e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-3_kodcode_3072_depth28_mlp4_10B_lr1e-3"
+    proper_scaling: "True"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    reward_mode: "auto"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+    seed: 42
+    num_generations: 8
+    total_batch_size: 128
+    filter_prompt_length: "False"
+    max_prompt_length: 1024
+    max_completion_length: 512
+    eval_holdout_size: 500
+    learning_rate: "0.000030517578125"
+    max_steps: 1000
+    per_device_train_batch_size: 4
+    save_steps: 1000000
+    run_name_postfix: "kodcode_sft_3072_depth28_mlp4_10B_lr0.000030517578125"
+    project_name: "posttraining-grpo-kodcode"
+    output_dir: "/scratch/gpfs/CSES/ydong/posttraining/outputs/grpo_sft_best_mlp4_10B_kodcode_3072_completep_lr0.000030517578125_ng8_kodcode_sft_3072_depth28_mlp4_10B_lr0.000030517578125"
+    SBATCH_ARGS: "--partition=ailab --account=jthompson --cpus-per-gpu=8 --gres=gpu:4 --mem-per-gpu=60G --time=12:00:00"
+
+  - RUN_TAG: "grpo_kodcode_sft_3072_depth28_mlp4_10B_lr2pow-14"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/sft_best_mlp4_10B_kodcode_3072_completep"
+    sft_candidates: "/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-4_kodcode_3072_depth28_mlp4_10B_lr1e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr3e-4_kodcode_3072_depth28_mlp4_10B_lr3e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-3_kodcode_3072_depth28_mlp4_10B_lr1e-3"
+    proper_scaling: "True"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    reward_mode: "auto"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+    seed: 42
+    num_generations: 8
+    total_batch_size: 128
+    filter_prompt_length: "False"
+    max_prompt_length: 1024
+    max_completion_length: 512
+    eval_holdout_size: 500
+    learning_rate: "0.00006103515625"
+    max_steps: 1000
+    per_device_train_batch_size: 4
+    save_steps: 1000000
+    run_name_postfix: "kodcode_sft_3072_depth28_mlp4_10B_lr0.00006103515625"
+    project_name: "posttraining-grpo-kodcode"
+    output_dir: "/scratch/gpfs/CSES/ydong/posttraining/outputs/grpo_sft_best_mlp4_10B_kodcode_3072_completep_lr0.00006103515625_ng8_kodcode_sft_3072_depth28_mlp4_10B_lr0.00006103515625"
+    SBATCH_ARGS: "--partition=ailab --account=jthompson --cpus-per-gpu=8 --gres=gpu:4 --mem-per-gpu=60G --time=12:00:00"
+
+  - RUN_TAG: "grpo_kodcode_sft_3072_depth28_mlp4_10B_lr2pow-13"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/sft_best_mlp4_10B_kodcode_3072_completep"
+    sft_candidates: "/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-4_kodcode_3072_depth28_mlp4_10B_lr1e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr3e-4_kodcode_3072_depth28_mlp4_10B_lr3e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-3_kodcode_3072_depth28_mlp4_10B_lr1e-3"
+    proper_scaling: "True"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    reward_mode: "auto"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+    seed: 42
+    num_generations: 8
+    total_batch_size: 128
+    filter_prompt_length: "False"
+    max_prompt_length: 1024
+    max_completion_length: 512
+    eval_holdout_size: 500
+    learning_rate: "0.0001220703125"
+    max_steps: 1000
+    per_device_train_batch_size: 4
+    save_steps: 1000000
+    run_name_postfix: "kodcode_sft_3072_depth28_mlp4_10B_lr0.0001220703125"
+    project_name: "posttraining-grpo-kodcode"
+    output_dir: "/scratch/gpfs/CSES/ydong/posttraining/outputs/grpo_sft_best_mlp4_10B_kodcode_3072_completep_lr0.0001220703125_ng8_kodcode_sft_3072_depth28_mlp4_10B_lr0.0001220703125"
+    SBATCH_ARGS: "--partition=ailab --account=jthompson --cpus-per-gpu=8 --gres=gpu:4 --mem-per-gpu=60G --time=12:00:00"
+
+  - RUN_TAG: "grpo_kodcode_sft_3072_depth28_mlp4_10B_lr2pow-12"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/sft_best_mlp4_10B_kodcode_3072_completep"
+    sft_candidates: "/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-4_kodcode_3072_depth28_mlp4_10B_lr1e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr3e-4_kodcode_3072_depth28_mlp4_10B_lr3e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-3_kodcode_3072_depth28_mlp4_10B_lr1e-3"
+    proper_scaling: "True"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    reward_mode: "auto"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+    seed: 42
+    num_generations: 8
+    total_batch_size: 128
+    filter_prompt_length: "False"
+    max_prompt_length: 1024
+    max_completion_length: 512
+    eval_holdout_size: 500
+    learning_rate: "0.000244140625"
+    max_steps: 1000
+    per_device_train_batch_size: 4
+    save_steps: 1000000
+    run_name_postfix: "kodcode_sft_3072_depth28_mlp4_10B_lr0.000244140625"
+    project_name: "posttraining-grpo-kodcode"
+    output_dir: "/scratch/gpfs/CSES/ydong/posttraining/outputs/grpo_sft_best_mlp4_10B_kodcode_3072_completep_lr0.000244140625_ng8_kodcode_sft_3072_depth28_mlp4_10B_lr0.000244140625"
+    SBATCH_ARGS: "--partition=ailab --account=jthompson --cpus-per-gpu=8 --gres=gpu:4 --mem-per-gpu=60G --time=12:00:00"
+
+  - RUN_TAG: "grpo_kodcode_sft_3072_depth28_mlp4_10B_lr2pow-11"
+    model_name_or_path: "/scratch/gpfs/CSES/ydong/posttraining/outputs/sft_best_mlp4_10B_kodcode_3072_completep"
+    sft_candidates: "/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-4_kodcode_3072_depth28_mlp4_10B_lr1e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr3e-4_kodcode_3072_depth28_mlp4_10B_lr3e-4,/scratch/gpfs/CSES/ydong/posttraining/outputs/finetune_pretrain_llama_lr1e-3_3072_depth28_19074steps_fineweb_mlp4_10B_lr1e-3_KodCode-Light-RL-10K_lr1e-3_kodcode_3072_depth28_mlp4_10B_lr1e-3"
+    proper_scaling: "True"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    reward_mode: "auto"
+    train_tokenized_cache: "/scratch/gpfs/CSES/ydong/data/kodcode-grpo-llama"
+    seed: 42
+    num_generations: 8
+    total_batch_size: 128
+    filter_prompt_length: "False"
+    max_prompt_length: 1024
+    max_completion_length: 512
+    eval_holdout_size: 500
+    learning_rate: "0.00048828125"
+    max_steps: 1000
+    per_device_train_batch_size: 4
+    save_steps: 1000000
+    run_name_postfix: "kodcode_sft_3072_depth28_mlp4_10B_lr0.00048828125"
+    project_name: "posttraining-grpo-kodcode"
+    output_dir: "/scratch/gpfs/CSES/ydong/posttraining/outputs/grpo_sft_best_mlp4_10B_kodcode_3072_completep_lr0.00048828125_ng8_kodcode_sft_3072_depth28_mlp4_10B_lr0.00048828125"
+    SBATCH_ARGS: "--partition=ailab --account=jthompson --cpus-per-gpu=8 --gres=gpu:4 --mem-per-gpu=60G --time=12:00:00"

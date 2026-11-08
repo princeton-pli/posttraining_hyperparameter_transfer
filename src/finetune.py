@@ -277,7 +277,7 @@ def load_model(model_args, training_args, tokenizer):
             use_custom_scaling = False
         model.config._attn_implementation = attn_impl
     else:
-        config_name = "meta-llama/Llama-3.2-1B" if use_custom_scaling else name
+        config_name = model_args.template_config if use_custom_scaling else name
         config = AutoConfig.from_pretrained(config_name)
         if training_args.num_hidden_layers > 0:
             config.num_hidden_layers = training_args.num_hidden_layers
