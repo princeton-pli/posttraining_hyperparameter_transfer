@@ -710,6 +710,29 @@ def main():
         processing_class=tokenizer,
     )
 
+    # FSDP (used for the 3B pli-c runs: the fp32 master weights + AdamW state of a 3.6B model, ~72 GB
+    # with DDP's gradient buckets, do not fit one 80 GB H100). Accelerate's bf16 policy would also
+    # reduce-scatter gradients and hold buffers in bf16; keep bf16 compute (param_dtype) but reduce
+    # gradients and keep buffers in fp32, which matches the DDP runs (fp32 grads, fp32 all-reduce) up
+    # to summation order. Gradients accumulate in fp32 under no_sync (keep_low_precision_grads=False).
+    if getattr(trainer, "is_fsdp_enabled", False):
+        fsdp_plugin = trainer.accelerator.state.fsdp_plugin
+        if getattr(fsdp_plugin, "fsdp_version", 1) == 1 and training_args.bf16:
+            from torch.distributed.fsdp import MixedPrecision
+
+            fsdp_plugin.mixed_precision_policy = MixedPrecision(
+                param_dtype=torch.bfloat16,
+                reduce_dtype=torch.float32,
+                buffer_dtype=torch.float32,
+                cast_forward_inputs=True,
+            )
+        logger.info(
+            "FSDP enabled: sharding=%s state_dict_type=%s mixed_precision=%s",
+            getattr(fsdp_plugin, "sharding_strategy", None),
+            getattr(fsdp_plugin, "state_dict_type", None),
+            fsdp_plugin.mixed_precision_policy,
+        )
+
     # -------------------------------------------------------------------------
     # Train
     # -------------------------------------------------------------------------
@@ -720,6 +743,12 @@ def main():
             f" (resuming from {resume_ckpt})" if resume_ckpt else "...",
         )
         train_result = trainer.train(resume_from_checkpoint=resume_ckpt)
+        if torch.cuda.is_available():
+            logger.info("Peak GPU memory on this rank: allocated %.1f GiB, reserved %.1f GiB",
+                        torch.cuda.max_memory_allocated() / 2**30, torch.cuda.max_memory_reserved() / 2**30)
+        if getattr(trainer, "is_fsdp_enabled", False):
+            logger.info("FSDP root module mixed_precision after training: %s",
+                        getattr(trainer.model_wrapped, "mixed_precision", None))
         trainer.log_metrics("train", train_result.metrics)
         trainer.save_metrics("train", train_result.metrics)
         trainer.save_model()

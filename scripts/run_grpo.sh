@@ -170,6 +170,9 @@ vllm_tensor_parallel_size=${vllm_tensor_parallel_size:-1}
 learning_rate=${learning_rate:-1e-5}
 max_steps=${max_steps:-1000}
 per_device_train_batch_size=${per_device_train_batch_size:-1}
+# Eval generation batch per device (multiple of num_generations); empty = HF default 8, i.e. one prompt
+# per device per batch, which makes generation-based evals very slow for large models.
+per_device_eval_batch_size=${per_device_eval_batch_size:-""}
 total_batch_size=${total_batch_size:-128}
 gradient_accumulation_steps="${gradient_accumulation_steps:-$((total_batch_size / num_gpus / per_device_train_batch_size))}"
 warmup_steps=${warmup_steps:-100}
@@ -244,6 +247,7 @@ OPTIONAL_ARGS=""
 [ -n "${train_tokenized_cache}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --train_tokenized_cache ${train_tokenized_cache}"
 [ -n "${eval_tokenized_cache}" ]    && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_tokenized_cache ${eval_tokenized_cache}"
 [ -n "${generation_batch_size}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --generation_batch_size ${generation_batch_size}"
+[ -n "${per_device_eval_batch_size}" ] && OPTIONAL_ARGS="${OPTIONAL_ARGS} --per_device_eval_batch_size ${per_device_eval_batch_size}"
 [ -n "${epsilon_high}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --epsilon_high ${epsilon_high}"
 [ -n "${min_p}" ]                   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --min_p ${min_p}"
 [ -n "${fsdp}" ]                    && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp \"${fsdp}\""

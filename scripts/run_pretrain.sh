@@ -109,13 +109,21 @@ save_total_limit=${save_total_limit:-5}
 seed=${seed:-42}
 min_lr_rate=${min_lr_rate:-0.1}
 gradient_checkpointing=${gradient_checkpointing:-True}
+# JSON passed through to --gradient_checkpointing_kwargs, e.g. '{"use_reentrant": false}' (recommended with FSDP).
+gradient_checkpointing_kwargs=${gradient_checkpointing_kwargs:-""}
 
 # ============================================================================
-# FSDP (optional; leave empty to disable)
+# FSDP (optional; leave empty to disable). fsdp holds space-separated HF options,
+# e.g. "full_shard auto_wrap"; fsdp_config is a JSON file (scripts/config/fsdp_llama3b.json).
+# Both are appended to the training command below with proper quoting (OPTIONAL_ARGS is
+# word-split, so a value with spaces cannot go through it).
 # ============================================================================
 
 fsdp=${fsdp:-""}
 fsdp_config=${fsdp_config:-""}
+if [ -n "${fsdp}" ]; then
+  export FSDP_STATE_DICT_TYPE="${FSDP_STATE_DICT_TYPE:-FULL_STATE_DICT}"   # consolidated checkpoints: SFT loads them like DDP ones
+fi
 
 # ============================================================================
 # OUTPUT CONFIGURATION
@@ -176,8 +184,6 @@ fi
 [ -n "${eval_dataset_path}" ]      && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_dataset_path ${eval_dataset_path}"
 [ -n "${train_tokenized_cache}" ]  && OPTIONAL_ARGS="${OPTIONAL_ARGS} --train_tokenized_cache ${train_tokenized_cache}"
 [ -n "${eval_tokenized_cache}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_tokenized_cache ${eval_tokenized_cache}"
-[ -n "${fsdp}" ]                   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp \"${fsdp}\""
-[ -n "${fsdp_config}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp_config ${fsdp_config}"
 
 # ModelArguments forwarding
 [ -n "${proper_scaling}" ]          && OPTIONAL_ARGS="${OPTIONAL_ARGS} --proper_scaling ${proper_scaling}"
@@ -255,6 +261,9 @@ ${PYTHON} -m torch.distributed.run \
     --project_name ${project_name} \
     --seed ${seed} \
     ${OPTIONAL_ARGS} \
+    ${fsdp:+--fsdp "${fsdp}"} \
+    ${fsdp_config:+--fsdp_config "${fsdp_config}"} \
+    ${gradient_checkpointing_kwargs:+--gradient_checkpointing_kwargs "${gradient_checkpointing_kwargs}"} \
     2>&1 | tee "${output_file}"
 
 echo "[INFO] Finished: $run_name"

@@ -19,7 +19,11 @@ Profiles (--profile):
                auto-resuming segments (<= 23h each); SFT/GRPO use 4 GPUs per job and
                lean checkpointing (SFT: no intermediate checkpoints, GRPO: final only).
 
-Common to both profiles:
+  llama3b_pli  the same 3B chain on the pli-c partition (H100 80 GB): FSDP pretrain on 4 GPUs,
+               2-GPU SFT/GRPO, every job < 24h (pli-short), tag mlp4_10B_pli, account cses
+               (see the profile's comments). Submitted 2026-11-08.
+
+Common to all profiles:
   pretrain  FineWeb-Edu, batch 256 x 2048 tokens, max_steps = ceil(10e9 / 524288) = 19074
             at every scale; the LR that produced the pretrain checkpoints used for SFT
             (CompleteP 1e-3, baseline 5e-4). The old CompleteP weight decays all satisfied
@@ -209,6 +213,54 @@ PROFILES = {
                   gres="--gres=gpu:4 --mem-per-gpu=60G", extra={"save_steps": 1000000}),
     ),
 }
+PROFILES["llama3b_pli"] = dict(
+    name="llama3b_pli", tag="mlp4_10B_pli", out_root=os.path.join(REPO, "outputs"), link=False,
+    widths=(3072,), depth=28, template="meta-llama/Llama-3.2-3B",
+    # Duplicate of the llama3b chain on the pli-c partition (H100 80 GB), submitted 2026-11-08 so that whichever
+    # cluster frees up first makes progress; its own tag keeps run dirs / W&B names / SFT aliases apart.
+    # Account: on pli-c only cses and pli carry the pli-short QOS; cses had ~28x the fairshare of pli on
+    # 2026-11-08 (0.078 vs 0.003), which put a test submission at the front of the queue (`--account pli` to override).
+    account="cses", account_candidates=("cses", "pli"),
+    sbatch_common="--partition=pli-c --account={account} --cpus-per-gpu=8",
+    notes=("Every job is < 24h (pli-short). Pretrain: 4 GPUs with FSDP (full_shard, LlamaDecoderLayer auto-wrap, "
+           "use_orig_params; bf16 compute, fp32 gradient reduction and buffers via pretrain.py's override): the fp32 "
+           "master weights + AdamW state of the 3.6B model (~72 GB with DDP's gradient buckets) do not fit one 80 GB "
+           "H100 at any per-device batch (local DDP probes OOM at 82 GB allocated). Per-device batch 4 -> gradient "
+           "accumulation 16; checkpoints every 500 steps (consolidated FULL_STATE_DICT, ~43 GB, 2 kept) so a segment "
+           "boundary loses < 3h. SFT/GRPO: 2 GPUs (gradient accumulation doubles), same per-device batches as ailab. "
+           "GRPO numina uses generation_batch_size 64 (32 completions per device per generation round, two rounds "
+           "per optimizer step; the policy does not change between rounds so the update is unchanged) and all GRPO "
+           "runs use per_device_eval_batch_size 32 (4 prompts x 8 generations) to bound the full-batch log-prob pass "
+           "that peaked at 94 GB for numina in a local probe with the default 64-completion batches (70.7 GB with 32; "
+           "kodcode 59 GB and gsm8k 38 GB with the default)."),
+    # Local 2-GPU FSDP probe: 21.6 s/step at per-device batch 4 -> ~12-13 s/step on 4 GPUs -> ~65-70 h for 19074
+    # steps; 4 x 23h segments cover it with ~30% margin, the 5th is a spare that exits at once if training is done.
+    pretrain=dict(pdbs={3072: 4}, gres="--gres=gpu:4 --mem-per-gpu=60G", segments=5,
+                  time={3072: "23:00:00"},
+                  extra={"set_intermediate_size": 8192, "save_total_limit": 2, "auto_resume": 1, "save_steps": 500,
+                         "fsdp": "full_shard auto_wrap", "fsdp_config": "scripts/config/fsdp_llama3b.json",
+                         "gradient_checkpointing_kwargs": '{"use_reentrant": false}'}),
+    # SFT on 2 H100: local probe 8.9 s/step at 131k tokens/step (gsm8k 3000 steps ~7.5h, numina 5000 ~12.5h,
+    # kodcode 400 ~1h) plus generation evals; numina's eval at the default eval batch 32 x 1024 tokens peaked at
+    # 87 GB (fp32 logits for the loss), so the 1024-token tasks evaluate 8 sequences per device.
+    sft=dict(pdbs={"gsm8k": {3072: 8}, "numina": {3072: 2}, "kodcode": {3072: 4}},
+             time={"gsm8k": "10:00:00", "numina": "16:00:00", "kodcode": "06:00:00"},
+             gres="--gres=gpu:2 --mem-per-gpu=60G", extra={"save_strategy": "no"},
+             extra_by_task={"numina": {"per_device_eval_batch_size": 8}, "kodcode": {"per_device_eval_batch_size": 8}}),
+    grpo=dict(pdbs={"gsm8k": {3072: 2}, "numina": {3072: 1}, "kodcode": {3072: 4}},
+              grid={t: {3072: POW2_LARGE} for t in TASKS},
+              # Worst-case local 2-GPU probes (random model, max-length completions): gsm8k 11.5 s/step (3000 steps
+              # 9.6h, baseline 5000 steps 16h) + evals; numina 65.7 s/step with generation_batch_size 64 (500 steps
+              # 9.1h) + 5 evals; kodcode 24.8 s/step (1000 steps 6.9h) + evals.
+              time={"gsm8k": {"completep": "14:00:00", "baseline": "22:00:00"},
+                    "kodcode": {"completep": "12:00:00", "baseline": "12:00:00"},
+                    "numina": {"completep": "16:00:00", "baseline": "16:00:00"}},
+              gres="--gres=gpu:2 --mem-per-gpu=60G",
+              extra={"save_steps": 1000000, "per_device_eval_batch_size": 32},
+              # numina peaked at 94 GB with the default 64-completion-per-device generation batch (70.7 GB with 32);
+              # kodcode peaked at 59 GB with the default and keeps it.
+              extra_by_task={"numina": {"generation_batch_size": 64}}),
+)
 P = None   # active profile, set in main()
 
 
@@ -257,7 +309,9 @@ def resolve_account(profile, requested):
         profile["sbatch_common"] = profile["sbatch_common"].format(account=acct)
     else:
         profile["sbatch_common"] = " ".join(x for x in (profile["sbatch_common"], f"--account={acct}") if x)
-    fs = {a: v for a, v in fairshare_by_account().items() if a not in AILAB_REJECTED_ACCOUNTS}
+    cands = profile.get("account_candidates")   # e.g. pli-c: only cses/pli carry the pli-* QOS
+    fs = {a: v for a, v in fairshare_by_account().items()
+          if (a in cands if cands else a not in AILAB_REJECTED_ACCOUNTS)}
     if not fs:
         print(f"[account] {acct} (sshare unavailable, fairshare not checked)")
         return
@@ -266,7 +320,7 @@ def resolve_account(profile, requested):
     best = next(iter(fs))
     if best != acct and fs[best] > fs.get(acct, 0.0):
         print(f"[account] WARNING: {best} has a higher fairshare ({fs[best]:.3f}) than {acct} "
-              f"({fs.get(acct, float('nan')):.3f}); priority on ailab is dominated by fairshare, "
+              f"({fs.get(acct, float('nan')):.3f}); priority is dominated by fairshare, "
               f"consider --account {best}", file=sys.stderr)
 
 
@@ -383,6 +437,7 @@ def sft_yaml_runs(arm, w, tasks):
             d.update(spec["keys"])
             d.update({"learning_rate": lr, "per_device_train_batch_size": ps["pdbs"][task][w]})
             d.update(ps["extra"])
+            d.update(ps.get("extra_by_task", {}).get(task, {}))
             d.update({
                 "run_name_postfix": r["postfix"], "project_name": spec["project"][arm],
                 "output_dir": r["output_dir"], "SBATCH_ARGS": sbatch_args(ps["gres"], ps["time"][task]),
@@ -404,6 +459,7 @@ def grpo_yaml_runs(task, arm, w):
         d.update({"learning_rate": r["lr"], "max_steps": spec["max_steps"][arm],
                   "per_device_train_batch_size": pg["pdbs"][task][w]})
         d.update(pg["extra"])
+        d.update(pg.get("extra_by_task", {}).get(task, {}))
         d.update({
             "run_name_postfix": r["postfix"], "project_name": spec["project"][arm],
             "output_dir": r["output_dir"], "SBATCH_ARGS": sbatch_args(pg["gres"], pg["time"][task][arm]),
@@ -501,7 +557,10 @@ def write_doc(m, dry):
          + (f"Jobs run with `{P['sbatch_common']}`; pretrain `{pp['gres']}`, SFT/GRPO `{ps['gres']}`. " if P["sbatch_common"] else "Jobs use the pli defaults of the run-script headers. ")
          + f"Run dirs are real directories under `{P['out_root']}`"
          + (" and are symlinked into `outputs/` under the same name. " if P["link"] else ". ")
-         + f"SFT extra keys {ps['extra']}; GRPO extra keys {pg['extra']}.", "",
+         + f"SFT extra keys {ps['extra']}" + (f" (per task {ps['extra_by_task']})" if ps.get("extra_by_task") else "")
+         + f"; GRPO extra keys {pg['extra']}"
+         + (f"; GRPO per-task extras {pg['extra_by_task']}" if pg.get("extra_by_task") else "") + ".", "",
+         ] + ([P["notes"], ""] if P.get("notes") else []) + [
          f"## Stage 1: pretrain (FineWeb-Edu sample-10BT, batch {TOTAL_BATCH} x {SEQ_LEN} = {TOKENS_PER_STEP} tokens/step)", "",
          f"`max_steps = ceil({TOKEN_BUDGET/1e9:g}e9 / {TOKENS_PER_STEP}) = {PRETRAIN_STEPS}` "
          f"({PRETRAIN_STEPS * TOKENS_PER_STEP / 1e9:.4f}B tokens). CompleteP weight decay follows the rule of the old configs, "
