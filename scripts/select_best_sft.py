@@ -10,7 +10,8 @@ late generation accuracy (mean of the last two `eval/generation_accuracy` entrie
 in the longest trainer_state.json) is recorded alongside for reference.
 
 A candidate is eligible only when it finished: eval_results.json and the final
-model weights exist in the run dir root.
+model weights exist in the run dir root.  Weights are either one file or, for
+models above the 5 GB shard size (the 3B runs), an index plus every shard it lists.
 
 CLI prints the chosen run dir on stdout (nothing on failure, exit 1) and a table
 on stderr; --out writes the full scoring as JSON.  Used by scripts/run_grpo.sh
@@ -23,6 +24,7 @@ import os
 import sys
 
 WEIGHT_FILES = ("pytorch_model.bin", "model.safetensors")
+SHARD_INDEXES = ("pytorch_model.bin.index.json", "model.safetensors.index.json")
 RULE = "lowest final eval_loss (eval_results.json)"
 
 
@@ -41,12 +43,29 @@ def _longest_state(run_dir):
     return best
 
 
+def has_final_weights(run_dir):
+    """True if the run dir root holds the final model: a single weight file or a complete set of shards."""
+    if any(os.path.exists(os.path.join(run_dir, f)) for f in WEIGHT_FILES):
+        return True
+    for index in SHARD_INDEXES:
+        path = os.path.join(run_dir, index)
+        if not os.path.exists(path):
+            continue
+        try:
+            shards = set(json.load(open(path))["weight_map"].values())
+        except Exception:
+            continue
+        if shards and all(os.path.exists(os.path.join(run_dir, shard)) for shard in shards):
+            return True
+    return False
+
+
 def load_metrics(run_dir):
     """Return a dict with keys dir, complete, loss (final eval_loss or None), acc (or None)."""
     m = {"dir": run_dir, "complete": False, "acc": None, "loss": None}
     if not os.path.isdir(run_dir):
         return m
-    has_weights = any(os.path.exists(os.path.join(run_dir, f)) for f in WEIGHT_FILES)
+    has_weights = has_final_weights(run_dir)
     res_path = os.path.join(run_dir, "eval_results.json")
     if not (has_weights and os.path.exists(res_path)):
         return m

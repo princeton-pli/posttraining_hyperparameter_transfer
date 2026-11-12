@@ -185,6 +185,7 @@ eval_strategy=${eval_strategy:-steps}
 eval_steps=${eval_steps:-200}
 save_steps=${save_steps:-500}
 save_total_limit=${save_total_limit:-3}
+save_only_model=${save_only_model:-""}
 seed=${seed:-42}
 gradient_checkpointing=${gradient_checkpointing:-True}
 
@@ -237,6 +238,7 @@ fi
 
 OPTIONAL_ARGS=""
 [ "$num_gpus" -gt 1 ] && OPTIONAL_ARGS="${OPTIONAL_ARGS} --disable_tqdm True"
+[ -n "${save_only_model}" ] && OPTIONAL_ARGS="${OPTIONAL_ARGS} --save_only_model ${save_only_model}"
 [ -n "${tokenizer_name_or_path}" ]  && OPTIONAL_ARGS="${OPTIONAL_ARGS} --tokenizer_name_or_path ${tokenizer_name_or_path}"
 [ -n "${dataset_path}" ]            && OPTIONAL_ARGS="${OPTIONAL_ARGS} --dataset_path ${dataset_path}"
 [ -n "${eval_dataset_path}" ]       && OPTIONAL_ARGS="${OPTIONAL_ARGS} --eval_dataset_path ${eval_dataset_path}"

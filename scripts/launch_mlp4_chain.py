@@ -22,6 +22,21 @@ Profiles (--profile):
   llama3b_pli  the same 3B chain on the pli-c partition (H100 80 GB): FSDP pretrain on 4 GPUs,
                2-GPU SFT/GRPO, every job < 24h (pli-short), tag mlp4_10B_pli, account cses
                (see the profile's comments). Submitted 2026-11-08.
+  width_sweep_wikisql  WikiSQL SFT (3 LRs) + GRPO (2^-17..2^-11) on the finished width_sweep
+               pretrains (stage 1 is verified, not submitted), pli-c under cses with 4 GPUs per
+               job; same tag / run-dir root / SFT aliases as width_sweep. Submitted 2026-11-11.
+  width_sweep_wikisql_seeds  GRPO-only seed replicates (seeds 1, 2) of width_sweep_wikisql, every job
+               4h on 4 GPUs, afterany the group's SFT jobs from that chain's manifest. Submitted 2026-11-11.
+  llama3b_pli_grpo  GRPO-only relaunch of llama3b_pli's stage 3 (its 42 GRPO jobs died at startup): same run
+               names and SFT runs, 4 GPUs and 10 CPUs per GPU per job, and the baseline gsm8k / numina groups pinned
+               to the lr 5e-4 SFT run (`sft_pick`). Submitted 2026-11-12. `--gate task=jobid` makes a task's jobs
+               wait (afterok) for a probe job.
+  llama3b_pli_grpo_seeds  seed replicate (default seed 1) of llama3b_pli_grpo: same SFT aliases / pins, resources and
+               limits, run names carrying mlp4_10B_pli_s<seed>. Submitted 2026-11-12, gated on the same probe jobs.
+  depth_sweep  depth transfer at a FIXED width (`axis: depth`): width 256, depths 8/16/32/48, both arms,
+               5B pretrain tokens, gsm8k only (one SFT run per group at the arm's pretrain LR, GRPO
+               2^-16..2^-11), pli-c under cses with 4 GPUs per job, run dirs under outputs/ (CSES),
+               tag mlp4_5B_depth. Submitted 2026-11-12. Use --depths (not --widths) to select a subset.
 
 Common to all profiles:
   pretrain  FineWeb-Edu, batch 256 x 2048 tokens, max_steps = ceil(10e9 / 524288) = 19074
@@ -117,6 +132,22 @@ SFT = {
             weight_decay=0.01, eval_steps=200, save_steps=500, max_eval_samples=250,
         ),
     ),
+    # WikiSQL text-to-SQL (local splits from scripts/prepare_wikisql.py; the hub repo is script-based). Keys copied from
+    # scripts/config/sweep_params_finetune_wikisql*.yaml; the tokenized caches are shared with those runs because every
+    # pretrain (old and mlp4_10B) carries the byte-identical Llama-3.2-1B tokenizer. ds_slug "wikisql" matches the old
+    # run names (run_finetune.sh takes the basename of dataset_name).
+    "wikisql": dict(
+        ds_slug="wikisql", lrs=["1e-4", "5e-4", "1e-3"], tokenizer_from_model=True,
+        project={"completep": "posttraining-finetune-wikisql", "baseline": "posttraining-finetune-wikisql-baseline"},
+        keys=dict(
+            task="wikisql", dataset_name="Salesforce/wikisql",
+            dataset_path="data/wikisql/train", eval_dataset_path="data/wikisql/validation",
+            train_tokenized_cache="data/wikisql/train_tokenized", eval_tokenized_cache="data/wikisql/validation_tokenized",
+            seed=42, max_seq_length=512, max_new_tokens=128, max_steps=1000,
+            per_device_eval_batch_size=32, total_batch_size=256, warmup_steps=200, weight_decay=0.01,
+            eval_steps=500, save_steps=1000, max_eval_samples=1000,
+        ),
+    ),
 }
 
 GRPO = {
@@ -161,6 +192,23 @@ GRPO = {
         ),
         postfix=lambda w, d, sfx, tag, lr: f"numina_{w}_depth{d}{sfx}_500steps_{tag}_lr{lr}",
         tag=lambda w, d, sfx, tag, n: f"grpo_numina_{w}_depth{d}{sfx}_500steps_{tag}_lr2pow-{n}",
+    ),
+    # Keys copied from scripts/config/sweep_params_grpo_wikisql*.yaml (task=wikisql routes prompts and the exact-match
+    # SQL reward through WikiSQLTask; reward_mode auto -> wikisql; the eval set is the full validation split, 8421
+    # prompts). Both arms ran 3000 steps in every earlier sweep.
+    "wikisql": dict(
+        max_steps={"completep": 3000, "baseline": 3000},
+        project={"completep": "posttraining-grpo-wikisql", "baseline": "posttraining-grpo-wikisql-baseline"},
+        keys=dict(
+            task="wikisql", dataset_name="Salesforce/wikisql",
+            dataset_path="data/wikisql/train", eval_dataset_path="data/wikisql/validation",
+            train_tokenized_cache="data/wikisql/train_prepared_grpo",
+            eval_tokenized_cache="data/wikisql/validation_prepared_grpo",
+            num_generations=8, total_batch_size=128, max_prompt_length=256, max_completion_length=128,
+            eval_steps=400, save_steps=500,
+        ),
+        postfix=lambda w, d, sfx, tag, lr: f"wikisql_gen8_depth{d}_{w}{sfx}_{tag}_lr{lr}",
+        tag=lambda w, d, sfx, tag, n: f"wikisql_gen8_depth{d}_{w}{sfx}_{tag}_lr2pow-{n}",
     ),
 }
 
@@ -261,6 +309,200 @@ PROFILES["llama3b_pli"] = dict(
               # kodcode peaked at 59 GB with the default and keeps it.
               extra_by_task={"numina": {"generation_batch_size": 64}}),
 )
+# GRPO-only relaunch of the llama3b_pli chain's stage 3 (2026-11-12). All 42 GRPO jobs of that chain exited at startup
+# (scripts/select_best_sft.py did not recognise the sharded weights of the 3B SFT runs; fixed the same day), so no 3B
+# GRPO run existed. Same tag, run names, SFT runs, grids and steps as the chain (`seeds: (None,)` = the chain's own
+# runs, seed 42), with the three changes the user asked for: 4 GPUs per job, 10 CPUs per GPU, and the baseline (SP)
+# gsm8k and numina groups start from the lr 5e-4 SFT run instead of the lowest-eval-loss one (`sft_pick`, for GRPO
+# stability: the SP SFT runs at 3e-3 diverged at 3B and the picker would take 1e-3 for gsm8k). The other four groups
+# keep the picker (CompleteP gsm8k 3e-3, numina 3e-3, kodcode 1e-3; baseline kodcode 3e-4 by eval loss on 2026-11-12).
+_L3P = PROFILES["llama3b_pli"]
+PROFILES["llama3b_pli_grpo"] = dict(
+    name="llama3b_pli_grpo", tag=_L3P["tag"], grpo_only=True, seeds=(None,),
+    sft_pick={"gsm8k": {"baseline": "5e-4"}, "numina": {"baseline": "5e-4"}},
+    out_root=_L3P["out_root"], link=False, widths=_L3P["widths"], depth=_L3P["depth"], template=_L3P["template"],
+    # pli-c: only cses and pli carry the pli-short QOS. 2026-11-12: fairshare cses 0.074 vs pli 0.003; a 4-GPU 12h
+    # test submission was estimated to start at once under cses, 3 days later under pli (ailab/jthompson: a week).
+    account="cses", account_candidates=("cses", "pli"),
+    sbatch_common="--partition=pli-c --account={account} --cpus-per-gpu=10",
+    notes=("4 GPUs per job with the chain's per-device train batches (gsm8k 2, numina 1, kodcode 4), so gradient accumulation "
+           "halves and the 128-completion optimizer step is unchanged. Each device handles 32 completions per step, which "
+           "is the per-device load the chain's 2-GPU numina plan reached with generation_batch_size 64 (70.7 GB peak in the "
+           "local worst-case probe, 80 GB cards); with 4 GPUs the default generation batch (128 = one round per optimizer "
+           "step) gives the same 32 per device, so no generation_batch_size is set. Evals generate 8 completions per "
+           "device (the HF default; a larger eval batch does not fit numina on 80 GB). No intermediate checkpoints (save_steps 1000000); transformers still writes "
+           "checkpoint-<max_steps> (weights + optimizer, 21 GB) at the end, which also holds trainer_state.json. Time limits: see the "
+           "comment on the profile's `time`."),
+    pretrain=_L3P["pretrain"], sft=_L3P["sft"],
+    grpo=dict(pdbs=_L3P["grpo"]["pdbs"], grid=_L3P["grpo"]["grid"],
+              # Pre-measurement upper bounds (2026-11-12, the 64-GPU cap was full, so the 4-GPU probes were still
+              # queued): a 4-GPU run is never slower than the chain's 2-GPU run, whose limits came from worst-case
+              # local probes (random model, max-length completions): gsm8k 14h / 22h and kodcode 12h are kept; numina
+              # runs exactly half the generation rounds and half the micro-steps of the 2-GPU plan (65.7 s/step ->
+              # <= 33 s/step, 500 steps <= 4.6h, plus 6 evals of 32 rounds <= 1.8h) -> 10h.
+              time={"gsm8k": {"completep": "14:00:00", "baseline": "22:00:00"},
+                    "kodcode": {"completep": "12:00:00", "baseline": "12:00:00"},
+                    "numina": {"completep": "14:00:00", "baseline": "14:00:00"}},
+              # Measured by 4-GPU probes on pli-c (2026-11-12, jobs 17401198-200, real SFT checkpoints, evals at 8
+              # completions per device): gsm8k 5.8 s/step at ~25-token completions and 5.8 min per eval (healthy run
+              # ~6h CompleteP / ~9.6h baseline); numina 41.7 s/step (every batch reaches 1024 tokens) and 42 min per
+              # eval (~10.4h); kodcode 21.3 s/step and 16.5 min per eval (~8h). A collapsed policy generates
+              # max-length completions: gsm8k ~13.5 s/step and ~14 min per eval (~13.5h / ~22h), numina ~11.8h. The
+              # learning rates that collapsed at widths 512-2048 (plus one octave for the baseline, whose optimum
+              # drifts down with size) get the longer limits below. Jobs queued under the first limits (gsm8k 14h /
+              # 22h everywhere, numina 10h) were cancelled and resubmitted with these.
+              time_by_lr={"gsm8k": {"completep": {12: "18:00:00", 11: "18:00:00"},
+                                    "baseline": {13: "23:59:00", 12: "23:59:00", 11: "23:59:00"}},
+                          "numina": {"completep": {12: "16:00:00", 11: "16:00:00"},
+                                     "baseline": {13: "16:00:00", 12: "16:00:00", 11: "16:00:00"}}},
+              gres="--gres=gpu:4 --mem-per-gpu=60G",
+              # no per_device_eval_batch_size: train_grpo.py does not forward it (evals run 8 completions per device),
+              # and 32 would not fit the 3B numina eval on an 80 GB card (85-88 GB reserved in a local probe)
+              extra={"save_steps": 1000000}),
+)
+# Seed replicate of the 3B GRPO sweep (2026-11-12): one more seed of every llama3b_pli_grpo run, as a comparison set.
+# Same SFT aliases (hence the same starting checkpoints, including the pinned lr 5e-4 runs of the baseline gsm8k / numina
+# groups), same 4 GPUs / 10 CPUs per GPU, grids, steps and limits; run names / W&B names carry `mlp4_10B_pli_s<seed>`
+# (the sweep itself is seed 42). Its own `name` keeps configs, manifest and doc apart from the sweep's.
+_L3G = PROFILES["llama3b_pli_grpo"]
+PROFILES["llama3b_pli_grpo_seeds"] = dict(
+    _L3G, name="llama3b_pli_grpo_seeds", grpo_tag="mlp4_10B_pli_s{seed}", seeds=(1,),
+    notes=("One more seed of the 3B GRPO sweep (`llama3b_pli_grpo`, seed 42) from the SAME SFT checkpoints, for a seed-to-seed "
+           "comparison at 3B. " + _L3G["notes"]),
+)
+# GRPO-only seed replicates of the width_sweep chain (2026-11-09): more seeds per (task, arm, width, lr) from the SAME
+# SFT checkpoints (the sft_best_mlp4_10B_* aliases), so that seed variability can be separated from width/transfer
+# effects. Nothing is pretrained or fine-tuned; every job is an independent GRPO run with its own `seed`
+# (HF/TRL: training RNG, sampling of completions AND the prompt order, since TRL's RepeatSampler is seeded from
+# args.seed; the eval holdout split uses the fixed _SPLIT_SEED and is identical across seeds). Run names / W&B
+# names carry `mlp4_10B_s<seed>`; the original runs are seed 42 (run_grpo.sh default).
+_WS = PROFILES["width_sweep"]
+PROFILES["width_sweep_seeds"] = dict(
+    name="mlp4_10B_seeds", tag=_WS["tag"], grpo_tag="mlp4_10B_s{seed}", seeds=(1, 2), grpo_only=True,
+    out_root=_WS["out_root"], link=True, widths=_WS["widths"], depth=_WS["depth"], template=_WS["template"],
+    # pli-c: only cses and pli carry the pli-short QOS; cses has ~28x pli's fairshare (`--account pli` to override).
+    account="cses", account_candidates=("cses", "pli"),
+    sbatch_common="--partition=pli-c --account={account} --cpus-per-gpu=8",
+    notes=("4 GPUs per run (the job-size priority factor favours larger allocations; PriorityWeightJobSize=10000, "
+           "PriorityFavorSmall=no) with the per-device batches of the 2-GPU originals, so gradient accumulation halves "
+           "and the 128-completion optimizer step is unchanged. Time limits are the measured 2-GPU wall times halved "
+           "plus ~40%: gsm8k CompleteP 2.6h -> 2.5h (collapsed lr 2^-11: 6.5h -> 5h), baseline 3.8-4.3h -> 3.5h "
+           "(collapsed 2^-12/2^-11: 10.4h -> 8h), numina <= 5.2h -> 4h, kodcode <= 4h -> 4h. Only the newest checkpoint "
+           "is kept and it holds model weights + trainer_state.json only (save_total_limit 1, save_only_model), since "
+           "the seed study needs the eval history, not resumability."),
+    pretrain=_WS["pretrain"], sft=_WS["sft"],
+    grpo=dict(pdbs=_WS["grpo"]["pdbs"],
+              grid={t: {w: (16, 11) for w in _WS["widths"]} for t in TASKS},
+              time={"gsm8k": {"completep": "02:30:00", "baseline": "03:30:00"},
+                    "kodcode": {"completep": "04:00:00", "baseline": "04:00:00"},
+                    "numina": {"completep": "04:00:00", "baseline": "04:00:00"}},
+              # per-lr overrides (key: n of 2^-n) for the learning rates whose runs collapse to max-length completions
+              time_by_lr={"gsm8k": {"completep": {11: "05:00:00"}, "baseline": {12: "08:00:00", 11: "08:00:00"}}},
+              gres="--gres=gpu:4 --mem-per-gpu=60G",
+              extra={"save_total_limit": 1, "save_only_model": "True"}),
+)
+# WikiSQL on the width_sweep chain (2026-11-11): SFT 3-LR sweep + GRPO pow2 sweep from the FINISHED mlp4_10B pretrains.
+# `pretrain_done` makes stage 1 verify train_results.json in each pretrain dir instead of submitting, so SFT has no
+# dependency and GRPO depends (afterany) on its 3 SFT jobs as usual. Same tag / run-dir root / alias names as the chain
+# (the runs sit next to gsm8k/numina/kodcode and plot_grpo_mlp4_lr_transfer.py picks them up); its own `name` keeps
+# configs, manifest and doc apart from docs/mlp4_10B_chain*. pli-c under cses with 4 GPUs per job: on 2026-11-11 a
+# 4-GPU 3h test submission was estimated to start the same evening (2-GPU: next day; ailab under jthompson: +8 days).
+PROFILES["width_sweep_wikisql"] = dict(
+    name="mlp4_10B_wikisql", tag=_WS["tag"], tasks=("wikisql",), pretrain_done=True,
+    out_root=_WS["out_root"], link=True, widths=_WS["widths"], depth=_WS["depth"], template=_WS["template"],
+    account="cses", account_candidates=("cses", "pli"),
+    sbatch_common="--partition=pli-c --account={account} --cpus-per-gpu=8",
+    notes=("4 GPUs per job (job-size priority factor; the 64-GPU pli-short cap is shared with the seed replicates) with the "
+           "per-device batches of the old 2-GPU wikisql sweeps (SFT 32/32/16, GRPO 8/8/4 at widths 512/1024/2048), so only "
+           "the gradient accumulation changes (SFT 256-sample batch, GRPO 128 completions per optimizer step). SFT LR grid "
+           "{1e-4, 5e-4, 1e-3} at every width (the old sweeps ran it at 512/1024 and only 5e-4 at 2048), 1000 steps. GRPO "
+           "grid 2^-17..2^-11 at every width (old optima: CompleteP 2^-13 at all widths, baseline 2^-14/2^-14/2^-15; 2^-11 "
+           "collapsed everywhere, 2^-12 at 2048 and at 512 baseline), 3000 steps. Time limits from the old 2-GPU wall times "
+           "x ~0.7 (the 4-GPU seed runs took 0.67x): SFT 25 min -> 1h; GRPO healthy 2.4-3.1h -> 4h, collapsed 2^-12/2^-11 "
+           "5.8-11.5h -> 10h. GRPO keeps one model-only checkpoint (save_total_limit 1, save_only_model) plus the final model."),
+    pretrain=_WS["pretrain"],
+    sft=dict(pdbs={"wikisql": {512: 32, 1024: 32, 2048: 16}}, time={"wikisql": "01:00:00"},
+             gres="--gres=gpu:4 --mem-per-gpu=60G", extra={"save_total_limit": 1}),
+    grpo=dict(pdbs={"wikisql": {512: 8, 1024: 8, 2048: 4}},
+              grid={"wikisql": {512: POW2_LARGE, 1024: POW2_LARGE, 2048: POW2_LARGE}},
+              time={"wikisql": {"completep": "04:00:00", "baseline": "04:00:00"}},
+              time_by_lr={"wikisql": {"completep": {12: "10:00:00", 11: "10:00:00"},
+                                      "baseline": {12: "10:00:00", 11: "10:00:00"}}},
+              gres="--gres=gpu:4 --mem-per-gpu=60G",
+              extra={"save_total_limit": 1, "save_only_model": "True"}),
+)
+# GRPO-only seed replicates of the wikisql chain (2026-11-11), like width_sweep_seeds: seeds 1 and 2 of every (arm, width,
+# lr) from the SAME SFT aliases. The wikisql SFT jobs were still queued at submission, so each group's jobs depend afterany on
+# its 3 SFT jobs, read from the chain manifest (`sft_manifest`). Every job gets a flat 4h limit: the long 2^-12 / 2^-11 runs
+# are collapsed policies (max-length completions), which the user chose not to pay for; a wall-time kill leaves the last
+# model-only checkpoint with its trainer_state.json (evals so far) and the run reads as collapsed/incomplete.
+_WWS = PROFILES["width_sweep_wikisql"]
+PROFILES["width_sweep_wikisql_seeds"] = dict(
+    name="mlp4_10B_wikisql_seeds", tag=_WWS["tag"], grpo_tag="mlp4_10B_s{seed}", seeds=(1, 2), grpo_only=True,
+    tasks=("wikisql",), sft_manifest=os.path.join(REPO, "docs", "mlp4_10B_wikisql_chain_manifest.json"),
+    out_root=_WWS["out_root"], link=True, widths=_WWS["widths"], depth=_WWS["depth"], template=_WWS["template"],
+    account="cses", account_candidates=("cses", "pli"),
+    sbatch_common=_WWS["sbatch_common"],
+    notes=("Seeds 1 and 2 of the wikisql GRPO sweep (the chain's runs are seed 42), same SFT aliases, same per-device batches "
+           "(8/8/4) and 4 GPUs. Every job has a 4h limit: healthy wikisql runs took 2.4-3.1h on 2 GPUs (~2.1h on 4), and the "
+           "2^-12 / 2^-11 runs that need longer are collapsed policies generating max-length completions, deliberately not "
+           "funded. Jobs depend afterany on the chain's 3 SFT jobs of their group (`sft_manifest`)."),
+    pretrain=_WWS["pretrain"], sft=_WWS["sft"],
+    grpo=dict(pdbs=_WWS["grpo"]["pdbs"], grid=_WWS["grpo"]["grid"],
+              time={"wikisql": {"completep": "04:00:00", "baseline": "04:00:00"}},
+              gres=_WWS["grpo"]["gres"], extra=_WWS["grpo"]["extra"]),
+)
+# Depth transfer at a FIXED width (2026-11-12): CompleteP vs baseline at width 256, depths 8 / 16 / 32 / 48, 5B pretrain tokens,
+# gsm8k SFT at the arm's pretrain LR (one run per group) and gsm8k GRPO 2^-16..2^-11. `axis: depth` makes every per-point table
+# below keyed by depth; run names carry both width and depth, SFT aliases are sft_best_<tag>_gsm8k_256_depth<d>_<arm>.
+_DEPTHS = (8, 16, 32, 48)
+PROFILES["depth_sweep"] = dict(
+    name="mlp4_5B_depth", tag="mlp4_5B_depth", axis="depth", width=256, depths=_DEPTHS, depth=None,
+    out_root=os.path.join(REPO, "outputs"), link=False, template="meta-llama/Llama-3.2-1B",
+    tasks=("gsm8k",), token_budget=5_000_000_000,
+    # Pretrain LRs chosen by the user: CompleteP eta0 1e-3 at every depth (alpha = 1 depth-muP: residual branches x 1/L, no
+    # depth factor on the hidden LR), baseline lowered with depth. SFT uses the same LR as the pretrain of its arm / depth.
+    pretrain_lr={"completep": {d: "1e-3" for d in _DEPTHS},
+                 "baseline": {8: "5e-4", 16: "3e-4", 32: "1e-4", 48: "5e-5"}},
+    sft_lr="pretrain",
+    account="cses", account_candidates=("cses", "pli"),
+    sbatch_common="--partition=pli-c --account={account} --cpus-per-gpu=8",
+    notes=("Width 256 with the Llama-3.2-1B template keeps 32 query heads x head_dim 64 / 8 KV heads (a 2048-wide attention block, "
+           "as at every width of the width sweep) and a 1024-wide MLP (mlp_ratio 4); base_hidden_size stays 512, so CompleteP's "
+           "width multipliers are those of a model narrower than the base. Pretrain: 5B FineWeb-Edu tokens = 9537 steps of 256 x 2048, "
+           "warmup 500, cosine to 0.1, CompleteP wd 1100 / 9537 = 0.11534 (the chain's wd x steps rule), baseline wd 0.1; one segment "
+           "per run, 2 checkpoints kept. SFT: gsm8k only, 3000 steps, batch 256, a single run per (arm, depth) at the pretrain LR. "
+           "GRPO: gsm8k 2^-16..2^-11, 3000 (CompleteP) / 5000 (baseline) steps, ng 8, batch 128, model-only checkpoints, 1 kept. "
+           "4 GPUs per job on pli-c under cses (the 64-GPU pli-short cap is shared with the other chains). Time limits grow with depth: "
+           "local 1-GPU probes (2026-11-12) measured pretrain 5.8 -> 8.3 s/step and worst-case GRPO 5.3 -> 26.9 s/step from depth 8 "
+           "to 48, i.e. GRPO wall time is generation-bound and ~linear in depth. Healthy-run limits are ~1.35x the estimate; "
+           "collapse-edge GRPO runs (CompleteP 2^-11, baseline 2^-12 / 2^-11) that would need more than a day at depths 32 / 48 "
+           "are capped at 23:59 and read as collapsed if killed."),
+    # Local 1-GPU probes 2026-11-12 (pdbs 8, 30 steps): 5.8 s/step at depth 8 (82M params, 25 GB peak), 8.3 s/step at depth
+    # 48 (166M, 27 GB) -> ~3.8h / ~5.5h on 4 GPUs for 9537 steps; limits = estimate x ~1.35.
+    pretrain=dict(pdbs={d: 8 for d in _DEPTHS}, gres="--gres=gpu:4 --mem-per-gpu=40G", segments=1,
+                  time={8: "05:00:00", 16: "05:30:00", 32: "06:30:00", 48: "07:30:00"},
+                  extra={"save_total_limit": 2}),
+    # gsm8k SFT took 30 min on 2 GPUs at width 512 depth 8 (3000 steps + 6 generation evals); the evals scale with depth
+    # like GRPO generation (x5 at depth 48). Generous: an SFT failure leaves its GRPO group without a candidate.
+    sft=dict(pdbs={"gsm8k": {d: 64 for d in _DEPTHS}},
+             time={"gsm8k": {8: "01:30:00", 16: "02:00:00", 32: "02:30:00", 48: "03:00:00"}},
+             gres="--gres=gpu:4 --mem-per-gpu=40G", extra={"save_total_limit": 1}),
+    # GRPO wall time is generation-bound (HF generate, launch-bound kernels): 4-GPU depth-8 gsm8k runs took 1.75h healthy /
+    # 4.5h collapsed (CompleteP, 3000 steps) and 2.6h / 6.9h (baseline, 5000 steps) independent of width; local 1-GPU probes
+    # with worst-case ~225-token completions took 5.3 s/step at depth 8 and 26.9 s/step at depth 48 (x1.8 / x3.5 / x5.1 at
+    # depths 16 / 32 / 48 by the linear fit). Healthy limits = estimate x ~1.35; collapse-edge runs (max-length completions)
+    # are capped at 23:59 where the estimate exceeds a day (baseline 2^-12 / 2^-11 at depths 32 / 48 would need ~24-35h):
+    # a wall-time kill leaves the last model-only checkpoint with its trainer_state.json and the run reads as collapsed.
+    grpo=dict(pdbs={"gsm8k": {d: 2 for d in _DEPTHS}}, grid={"gsm8k": {d: (16, 11) for d in _DEPTHS}},
+              time={"gsm8k": {"completep": {8: "02:30:00", 16: "04:30:00", 32: "08:00:00", 48: "12:00:00"},
+                              "baseline": {8: "03:30:00", 16: "06:30:00", 32: "12:00:00", 48: "18:00:00"}}},
+              time_by_lr={"gsm8k": {"completep": {11: {8: "05:00:00", 16: "10:00:00", 32: "18:00:00", 48: "23:59:00"}},
+                                    "baseline": {12: {8: "08:00:00", 16: "15:00:00", 32: "23:59:00", 48: "23:59:00"},
+                                                 11: {8: "08:00:00", 16: "15:00:00", 32: "23:59:00", 48: "23:59:00"}}}},
+              gres="--gres=gpu:4 --mem-per-gpu=40G",
+              extra={"save_total_limit": 1, "save_only_model": "True"}),
+)
 P = None   # active profile, set in main()
 
 
@@ -333,6 +575,70 @@ def proper(arm):
     return "True" if arm == "completep" else "False"
 
 
+# ----------------------------------------------------------------------------- scale axis
+# A profile sweeps one scale axis. Width-axis profiles (the default) list `widths` at a fixed `depth`; a depth-axis
+# profile (`axis: "depth"`) lists `depths` at a fixed `width`. Every per-point table (pdbs, grid, time, pretrain_lr)
+# is keyed by the scale point `s`, which is the width or the depth respectively; run names always carry both.
+def scale_points():
+    return tuple(P["depths"]) if P.get("axis") == "depth" else tuple(P["widths"])
+
+
+def dims(s):
+    """(width, depth) of scale point s."""
+    return (P["width"], s) if P.get("axis") == "depth" else (s, P["depth"])
+
+
+def scale_label(s):
+    """Scale part of alias / config-file names: `<width>` on the width axis, `<width>_depth<d>` on the depth axis."""
+    w, d = dims(s)
+    return f"{w}_depth{d}" if P.get("axis") == "depth" else f"{w}"
+
+
+def scale_desc():
+    return (f"width {P['width']}, depths {list(P['depths'])}" if P.get("axis") == "depth"
+            else f"depth {P['depth']}, widths {list(P['widths'])}")
+
+
+def token_budget():
+    return int(P.get("token_budget", TOKEN_BUDGET))
+
+
+def pretrain_steps():
+    return math.ceil(token_budget() / TOKENS_PER_STEP)
+
+
+def pretrain_wd(arm):
+    """CompleteP: wd x max_steps = WD_STEPS_PRODUCT (the rule behind the old configs); baseline: flat 0.1."""
+    return round(WD_STEPS_PRODUCT / pretrain_steps(), 9) if arm == "completep" else PRETRAIN_WD["baseline"]
+
+
+def pretrain_lr(arm, s):
+    """Pretrain LR of (arm, scale point): the profile's per-point table `pretrain_lr`, else the shared constants."""
+    table = P.get("pretrain_lr")
+    return table[arm][s] if table else PRETRAIN_LR[arm]
+
+
+def sft_lrs(task, arm, s):
+    """SFT LR grid of a group: the task's grid, or only the pretrain LR when the profile sets sft_lr="pretrain"."""
+    return [pretrain_lr(arm, s)] if P.get("sft_lr") == "pretrain" else list(SFT[task]["lrs"])
+
+
+def grpo_sft_lrs(task, arm, s):
+    """SFT LRs whose runs a GRPO group may start from: the whole SFT grid (the picker takes the lowest eval loss), or
+    the single LR pinned by the profile's `sft_pick[task][arm]`."""
+    pick = P.get("sft_pick", {}).get(task, {}).get(arm)
+    if pick is None:
+        return sft_lrs(task, arm, s)
+    if pick not in sft_lrs(task, arm, s):
+        raise SystemExit(f"[ERROR] sft_pick {pick} for {task} {arm} is not in the SFT grid {sft_lrs(task, arm, s)}")
+    return [pick]
+
+
+def tval(v, s):
+    """A time limit given either as one string or as a dict keyed by scale point."""
+    return v[s] if isinstance(v, dict) else v
+
+
 def pow2_lr(n):
     """Exact decimal string for 2^-n, matching the quoted LRs of the old sweeps."""
     return format(Decimal(2) ** -n, "f")
@@ -342,37 +648,47 @@ def sbatch_args(gres, time):
     return " ".join(x for x in (P["sbatch_common"], gres, f"--time={time}") if x)
 
 
-def pretrain_run(arm, w):
-    lr, steps, d, tag = PRETRAIN_LR[arm], PRETRAIN_STEPS, P["depth"], P["tag"]
+def pretrain_run(arm, s):
+    w, d = dims(s)
+    lr, steps, tag = pretrain_lr(arm, s), pretrain_steps(), P["tag"]
     postfix = f"{w}_depth{d}{sfx(arm)}_{steps}steps_fineweb_{tag}_lr{lr}"
     name = f"pretrain_llama_lr{lr}_{postfix}"
     run_tag = f"pretrain_llama{sfx(arm)}_{tag}_{steps}steps_fineweb_lr{lr}_{w}_depth{d}"
-    return dict(arm=arm, width=w, lr=lr, steps=steps, wd=PRETRAIN_WD[arm], postfix=postfix,
+    return dict(arm=arm, width=w, depth=d, scale=s, lr=lr, steps=steps, wd=pretrain_wd(arm), postfix=postfix,
                 name=name, tag=run_tag, output_dir=os.path.join(P["out_root"], name))
 
 
-def sft_run(task, arm, w, lr):
-    pre = pretrain_run(arm, w)
-    postfix = f"{task}_{w}_depth{P['depth']}{sfx(arm)}_{P['tag']}_lr{lr}"
+def sft_run(task, arm, s, lr):
+    pre = pretrain_run(arm, s)
+    w, d = dims(s)
+    postfix = f"{task}_{w}_depth{d}{sfx(arm)}_{P['tag']}_lr{lr}"
     name = f"finetune_{pre['name']}_{SFT[task]['ds_slug']}_lr{lr}_{postfix}"
-    run_tag = f"finetune_llama_{task}_{w}_depth{P['depth']}{sfx(arm)}_{P['tag']}_lr{lr}"
-    return dict(task=task, arm=arm, width=w, lr=lr, postfix=postfix, name=name, tag=run_tag,
+    run_tag = f"finetune_llama_{task}_{w}_depth{d}{sfx(arm)}_{P['tag']}_lr{lr}"
+    return dict(task=task, arm=arm, width=w, depth=d, scale=s, lr=lr, postfix=postfix, name=name, tag=run_tag,
                 pretrain=pre, output_dir=os.path.join(P["out_root"], name))
 
 
-def alias_name(task, arm, w):
-    return f"sft_best_{P['tag']}_{task}_{w}_{arm}"
+def alias_name(task, arm, s):
+    """Stable alias of the SFT run a GRPO group starts from: the historical sft_best_<tag>_<task>_<width>_<arm> on the
+    width axis, with _depth<d> after the (constant) width on the depth axis."""
+    return f"sft_best_{P['tag']}_{task}_{scale_label(s)}_{arm}"
 
 
-def grpo_run(task, arm, w, n):
+def grpo_run(task, arm, s, n, seed=None):
+    """seed=None: the chain's own GRPO run; otherwise a seed replicate (run tag P['grpo_tag'] with the seed filled in)
+    that starts from the same SFT alias as the chain."""
     lr = pow2_lr(n)
+    w, d = dims(s)
     spec = GRPO[task]
-    postfix = spec["postfix"](w, P["depth"], sfx(arm), P["tag"], lr)
-    alias = alias_name(task, arm, w)
+    run_tag = P["tag"] if seed is None else P["grpo_tag"].format(seed=seed)
+    postfix = spec["postfix"](w, d, sfx(arm), run_tag, lr)
+    alias = alias_name(task, arm, s)
     name = f"grpo_{alias}_lr{lr}_ng8_{postfix}"
-    return dict(task=task, arm=arm, width=w, n=n, lr=lr, postfix=postfix, name=name,
-                tag=spec["tag"](w, P["depth"], sfx(arm), P["tag"], n), alias=alias,
-                alias_path=os.path.join(P["out_root"], alias), output_dir=os.path.join(P["out_root"], name))
+    time = P["grpo"].get("time_by_lr", {}).get(task, {}).get(arm, {}).get(n, P["grpo"]["time"][task][arm])
+    return dict(task=task, arm=arm, width=w, depth=d, scale=s, n=n, lr=lr, seed=seed, postfix=postfix, name=name,
+                tag=spec["tag"](w, d, sfx(arm), run_tag, n), alias=alias,
+                alias_path=os.path.join(P["out_root"], alias), output_dir=os.path.join(P["out_root"], name),
+                time=tval(time, s))
 
 
 # ----------------------------------------------------------------------------- YAML
@@ -398,10 +714,10 @@ def write_yaml(path, header, runs):
     return path
 
 
-def pretrain_yaml_run(arm, w, segment):
-    r = pretrain_run(arm, w)
+def pretrain_yaml_run(arm, s, segment):
+    r = pretrain_run(arm, s)
     pp = P["pretrain"]
-    d = {
+    y = {
         "RUN_TAG": r["tag"] + (f"_seg{segment}" if segment > 1 else ""),
         "model_name_or_path": "llama", "from_pretrained": "False",
         "template_config": P["template"],
@@ -409,70 +725,76 @@ def pretrain_yaml_run(arm, w, segment):
         "dataset_name": "HuggingFaceFW/fineweb-edu", "dataset_config": "sample-10BT",
         "train_tokenized_cache": FINEWEB_CACHE, "max_seq_length": SEQ_LEN,
         "learning_rate": r["lr"], "max_steps": r["steps"],
-        "per_device_train_batch_size": pp["pdbs"][w], "total_batch_size": TOTAL_BATCH,
+        "per_device_train_batch_size": pp["pdbs"][s], "total_batch_size": TOTAL_BATCH,
         "warmup_steps": 500, "weight_decay": r["wd"],
         "save_steps": 1000, "eval_steps": 1000, "eval_holdout_size": 1000,
-        "set_hidden_size": w, "set_num_hidden_layers": P["depth"], "mlp_ratio": 4,
+        "set_hidden_size": r["width"], "set_num_hidden_layers": r["depth"], "mlp_ratio": 4,
         "run_name_postfix": r["postfix"], "project_name": PRETRAIN_PROJECT[arm],
         "output_dir": r["output_dir"],
     }
-    d.update(pp["extra"])
+    y.update(pp["extra"])
     if pp["segments"] > 1:   # all segments share one W&B run
-        d["WANDB_RESUME_RUN_ID"] = hashlib.md5(r["name"].encode()).hexdigest()[:16]
-    d["SBATCH_ARGS"] = sbatch_args(pp["gres"], pp["time"][w])
-    return d
+        y["WANDB_RESUME_RUN_ID"] = hashlib.md5(r["name"].encode()).hexdigest()[:16]
+    y["SBATCH_ARGS"] = sbatch_args(pp["gres"], pp["time"][s])
+    return y
 
 
-def sft_yaml_runs(arm, w, tasks):
+def sft_yaml_runs(arm, s, tasks):
     runs = []
     ps = P["sft"]
     for task in tasks:
         spec = SFT[task]
-        for lr in spec["lrs"]:
-            r = sft_run(task, arm, w, lr)
-            d = {"RUN_TAG": r["tag"], "model_name_or_path": r["pretrain"]["output_dir"]}
+        for lr in sft_lrs(task, arm, s):
+            r = sft_run(task, arm, s, lr)
+            y = {"RUN_TAG": r["tag"], "model_name_or_path": r["pretrain"]["output_dir"]}
             if spec.get("tokenizer_from_model"):
-                d["tokenizer_name_or_path"] = r["pretrain"]["output_dir"]
-            d.update({"from_pretrained": "True", "proper_scaling": proper(arm)})
-            d.update(spec["keys"])
-            d.update({"learning_rate": lr, "per_device_train_batch_size": ps["pdbs"][task][w]})
-            d.update(ps["extra"])
-            d.update(ps.get("extra_by_task", {}).get(task, {}))
-            d.update({
+                y["tokenizer_name_or_path"] = r["pretrain"]["output_dir"]
+            y.update({"from_pretrained": "True", "proper_scaling": proper(arm)})
+            y.update(spec["keys"])
+            y.update({"learning_rate": lr, "per_device_train_batch_size": ps["pdbs"][task][s]})
+            y.update(ps["extra"])
+            y.update(ps.get("extra_by_task", {}).get(task, {}))
+            y.update({
                 "run_name_postfix": r["postfix"], "project_name": spec["project"][arm],
-                "output_dir": r["output_dir"], "SBATCH_ARGS": sbatch_args(ps["gres"], ps["time"][task]),
+                "output_dir": r["output_dir"], "SBATCH_ARGS": sbatch_args(ps["gres"], tval(ps["time"][task], s)),
             })
-            runs.append(d)
+            runs.append(y)
     return runs
 
 
-def grpo_yaml_runs(task, arm, w):
+def grpo_yaml_runs(task, arm, s, seed=None):
     spec, pg = GRPO[task], P["grpo"]
-    hi, lo = pg["grid"][task][w]
-    cands = ",".join(sft_run(task, arm, w, lr)["output_dir"] for lr in SFT[task]["lrs"])
+    hi, lo = pg["grid"][task][s]
+    cands = ",".join(sft_run(task, arm, s, lr)["output_dir"] for lr in grpo_sft_lrs(task, arm, s))
     runs = []
     for n in range(hi, lo - 1, -1):
-        r = grpo_run(task, arm, w, n)
-        d = {"RUN_TAG": r["tag"], "model_name_or_path": r["alias_path"], "sft_candidates": cands,
+        r = grpo_run(task, arm, s, n, seed)
+        y = {"RUN_TAG": r["tag"], "model_name_or_path": r["alias_path"], "sft_candidates": cands,
              "proper_scaling": proper(arm)}
-        d.update(spec["keys"])
-        d.update({"learning_rate": r["lr"], "max_steps": spec["max_steps"][arm],
-                  "per_device_train_batch_size": pg["pdbs"][task][w]})
-        d.update(pg["extra"])
-        d.update(pg.get("extra_by_task", {}).get(task, {}))
-        d.update({
+        y.update(spec["keys"])
+        y.update({"learning_rate": r["lr"], "max_steps": spec["max_steps"][arm],
+                  "per_device_train_batch_size": pg["pdbs"][task][s]})
+        y.update(pg["extra"])
+        y.update(pg.get("extra_by_task", {}).get(task, {}))
+        if seed is not None:
+            y["seed"] = seed
+        y.update({
             "run_name_postfix": r["postfix"], "project_name": spec["project"][arm],
-            "output_dir": r["output_dir"], "SBATCH_ARGS": sbatch_args(pg["gres"], pg["time"][task][arm]),
+            "output_dir": r["output_dir"], "SBATCH_ARGS": sbatch_args(pg["gres"], r["time"]),
         })
-        runs.append(d)
+        runs.append(y)
     return runs
 
 
 # ----------------------------------------------------------------------------- dirs
+STARTUP_LEFTOVERS = {"selected_sft.json"}   # written by run_grpo.sh before training starts, rewritten by every job
+
+
 def prepare_dir(name, dry):
-    """Create the real run dir (and the outputs/ symlink when out_root is elsewhere); refuse a non-empty dir."""
+    """Create the real run dir (and the outputs/ symlink when out_root is elsewhere); refuse a non-empty dir. A dir
+    holding only the SFT picker's scoring file belongs to a job that died before training and is reused."""
     real, link = os.path.join(P["out_root"], name), os.path.join(LINK_ROOT, name)
-    if os.path.isdir(real) and os.listdir(real):
+    if os.path.isdir(real) and set(os.listdir(real)) - STARTUP_LEFTOVERS:
         raise SystemExit(f"[ERROR] refusing to reuse non-empty run dir: {real}")
     if P["link"] and os.path.lexists(link) and not (os.path.islink(link) and os.readlink(link) == real):
         raise SystemExit(f"[ERROR] {link} exists and is not a symlink to {real}")
@@ -541,7 +863,8 @@ def write_doc(m, dry):
         return f"{ids[0]}-{ids[-1]}" if len(ids) > 1 else str(ids[0])
 
     pp, ps, pg = P["pretrain"], P["sft"], P["grpo"]
-    L = [f"# {P['name']} chain: pretrain (fixed {TOKEN_BUDGET/1e9:g}B tokens) -> SFT -> GRPO after the intermediate-size fix", "",
+    budget, steps = token_budget(), pretrain_steps()
+    L = [f"# {P['name']} chain: pretrain (fixed {budget/1e9:g}B tokens) -> SFT -> GRPO after the intermediate-size fix", "",
          f"Submitted {m['submitted_at']}{' (DRY RUN)' if m['dry_run'] else ''} by `scripts/launch_mlp4_chain.py --profile {m['profile']}` "
          f"(manifest with every job id / run dir: `docs/{os.path.basename(manifest_path(dry))}`).", "",
          "## Why", "",
@@ -549,10 +872,10 @@ def write_doc(m, dry):
          "every width, so every existing checkpoint has an 8192-wide MLP (ratio 16 / 8 / 4 at widths 512 / 1024 / 2048) and, under "
          "CompleteP, `down_proj` was never width-scaled. The fix derives `intermediate_size = mlp_ratio (4) x hidden_size` "
          "(or `set_intermediate_size`) and `base_intermediate_size = 4 x base_hidden_size`. This chain uses the fixed model family, "
-         f"the same data and post-training hyper-parameters as the original runs, and pretrains on a fixed {TOKEN_BUDGET/1e9:g}B-token budget. "
+         f"the same data and post-training hyper-parameters as the original runs, and pretrains on a fixed {budget/1e9:g}B-token budget. "
          f"All run names carry `{P['tag']}`.", "",
          "## Model / partition / storage", "",
-         f"Template config `{P['template']}`, depth {P['depth']}, widths {list(P['widths'])}"
+         f"Template config `{P['template']}`, {scale_desc()}"
          + (f", extra pretrain keys {pp['extra']}" if pp["extra"] else "") + ". "
          + (f"Jobs run with `{P['sbatch_common']}`; pretrain `{pp['gres']}`, SFT/GRPO `{ps['gres']}`. " if P["sbatch_common"] else "Jobs use the pli defaults of the run-script headers. ")
          + f"Run dirs are real directories under `{P['out_root']}`"
@@ -562,52 +885,232 @@ def write_doc(m, dry):
          + (f"; GRPO per-task extras {pg['extra_by_task']}" if pg.get("extra_by_task") else "") + ".", "",
          ] + ([P["notes"], ""] if P.get("notes") else []) + [
          f"## Stage 1: pretrain (FineWeb-Edu sample-10BT, batch {TOTAL_BATCH} x {SEQ_LEN} = {TOKENS_PER_STEP} tokens/step)", "",
-         f"`max_steps = ceil({TOKEN_BUDGET/1e9:g}e9 / {TOKENS_PER_STEP}) = {PRETRAIN_STEPS}` "
-         f"({PRETRAIN_STEPS * TOKENS_PER_STEP / 1e9:.4f}B tokens). CompleteP weight decay follows the rule of the old configs, "
+         f"`max_steps = ceil({budget/1e9:g}e9 / {TOKENS_PER_STEP}) = {steps}` "
+         f"({steps * TOKENS_PER_STEP / 1e9:.4f}B tokens). CompleteP weight decay follows the rule of the old configs, "
          f"`wd x max_steps = {WD_STEPS_PRODUCT:g}` (a fixed decay time-scale as a fraction of the run): "
-         f"{WD_STEPS_PRODUCT:g} / {PRETRAIN_STEPS} = {PRETRAIN_WD['completep']}. Baseline keeps its flat 0.1. "
-         "Learning rates are the ones that produced the checkpoints the old SFT runs started from. "
+         f"{WD_STEPS_PRODUCT:g} / {steps} = {pretrain_wd('completep')}. Baseline keeps its flat 0.1. "
+         + (f"Pretrain learning rates per arm and scale point (`pretrain_lr`): {P['pretrain_lr']}. " if P.get("pretrain_lr")
+            else "Learning rates are the ones that produced the checkpoints the old SFT runs started from. ")
          + (f"Each pretrain is submitted as {pp['segments']} chained segments (`afterany`, `auto_resume=1`): a segment that finds "
             "`train_results.json` exits immediately, otherwise it resumes from the newest complete checkpoint; SFT depends on the last segment. "
-            if pp["segments"] > 1 else ""), "",
-         "| arm | width | lr | wd | steps | time/segment | jobs (segments) | run dir |", "|---|---|---|---|---|---|---|---|"]
+            if pp["segments"] > 1 else "")
+         + ("**Stage 1 was not submitted**: the pretrains below had already finished (`train_results.json` verified at launch) and are reused; "
+            "SFT jobs therefore carry no dependency. " if P.get("pretrain_done") else ""), "",
+         "| arm | width | depth | lr | wd | steps | time/segment | jobs (segments) | run dir |", "|---|---|---|---|---|---|---|---|---|"]
     for r in m["pretrain"]:
-        L.append(f"| {r['arm']} | {r['width']} | {r['lr']} | {r['wd']} | {r['steps']} | {r['time']} | "
+        L.append(f"| {r['arm']} | {r['width']} | {r['depth']} | {r['lr']} | {r['wd']} | {r['steps']} | {r['time']} | "
                  f"{', '.join(str(j) for j in r['segments'])} | `{r['run_name']}` |")
-    L += ["", "## Stage 2: SFT, 3-LR sweep per task (`afterok` the pretrain, `--kill-on-invalid-dep=yes`)", "",
-          "Grids are the ones the original sweeps used: gsm8k / numina 5e-4, 1e-3, 3e-3; kodcode 1e-4, 3e-4, 1e-3 (both arms, all widths). "
-          f"Per-device batch: {ps['pdbs']}. Time limits: {ps['time']}.", "",
-          "| arm | width | tasks x LRs | jobs | after pretrain |", "|---|---|---|---|---|"]
+    L += ["", "## Stage 2: SFT (`afterok` the pretrain, `--kill-on-invalid-dep=yes`)", "",
+          ("One SFT run per group at the arm's pretrain learning rate (`sft_lr: pretrain`), so the GRPO alias has a single candidate. "
+           if P.get("sft_lr") == "pretrain" else
+           "3-LR sweep per task; grids are the ones the original sweeps used: gsm8k / numina 5e-4, 1e-3, 3e-3; kodcode 1e-4, 3e-4, 1e-3; "
+           "wikisql 1e-4, 5e-4, 1e-3 (both arms, all scale points). ")
+          + f"Per-device batch: {ps['pdbs']}. Time limits: {ps['time']}.", "",
+          "| arm | width | depth | tasks x LRs | jobs | after pretrain |", "|---|---|---|---|---|---|"]
     g = collections.defaultdict(list)
     for r in m["sft"]:
-        g[(r["arm"], r["width"])].append(r)
-    for (arm, w), rs in g.items():
-        L.append(f"| {arm} | {w} | {len(rs)} | {rng([r['job'] for r in rs])} | {rs[0]['after']} |")
-    L += ["", "## Stage 3: GRPO power-of-two LR sweep (`afterany` the 3 SFT jobs of the group)", "",
-          "Steps: gsm8k 3000 (CompleteP) / 5000 (baseline), kodcode 1000, numina 500; ng 8, total batch 128. "
-          f"Per-device batch: {pg['pdbs']}. Time limits: {pg['time']}.", "",
-          "Each GRPO job starts by running `scripts/select_best_sft.py` over the group's three SFT run dirs "
+        g[(r["arm"], r["width"], r["depth"])].append(r)
+    for (arm, w, d), rs in g.items():
+        L.append(f"| {arm} | {w} | {d} | {len(rs)} | {rng([r['job'] for r in rs])} | {rs[0]['after'] or '- (pretrain finished earlier)'} |")
+    L += ["", "## Stage 3: GRPO power-of-two LR sweep (`afterany` the SFT jobs of the group)", "",
+          "Steps: gsm8k 3000 (CompleteP) / 5000 (baseline), kodcode 1000, numina 500, wikisql 3000; ng 8, total batch 128. "
+          f"Per-device batch: {pg['pdbs']}. Time limits: {pg['time']}" + (f", per-lr overrides {pg['time_by_lr']}" if pg.get("time_by_lr") else "") + ".", "",
+          "Each GRPO job starts by running `scripts/select_best_sft.py` over the group's SFT run dirs "
           "(`sft_candidates` in the YAML, handled in `scripts/run_grpo.sh`), picks the finished run with the lowest final `eval_loss` "
           "(the rule that chose every existing GRPO starting point; the numina launcher's accuracy rule agrees 12/12 on the old sweeps), "
-          f"links it at the alias `sft_best_{P['tag']}_<task>_<width>_<arm>` under the run-dir root and writes `selected_sft.json` into its run dir. "
-          "Run names embed the alias, so they are stable regardless of which SFT LR wins.", "",
-          "| task | arm | width | LRs | jobs | after SFT jobs |", "|---|---|---|---|---|---|"]
+          f"links it at the alias `sft_best_{P['tag']}_<task>_<width>{'_depth<d>' if P.get('axis') == 'depth' else ''}_<arm>` under the run-dir root "
+          "and writes `selected_sft.json` into its run dir. Run names embed the alias, so they are stable regardless of which SFT LR wins.", "",
+          "| task | arm | width | depth | LRs | jobs | after SFT jobs |", "|---|---|---|---|---|---|---|"]
     g = collections.defaultdict(list)
     for r in m["grpo"]:
-        g[(r["task"], r["arm"], r["width"])].append(r)
-    for (t, arm, w), rs in g.items():
-        L.append(f"| {t} | {arm} | {w} | {len(rs)} (2^{max(r['lr_pow2'] for r in rs)}..2^{min(r['lr_pow2'] for r in rs)}) "
+        g[(r["task"], r["arm"], r["width"], r["depth"])].append(r)
+    for (t, arm, w, d), rs in g.items():
+        L.append(f"| {t} | {arm} | {w} | {d} | {len(rs)} (2^{max(r['lr_pow2'] for r in rs)}..2^{min(r['lr_pow2'] for r in rs)}) "
                  f"| {rng([r['job'] for r in rs])} | {':'.join(str(s) for s in rs[0]['after'])} |")
     L += ["", "## Monitoring / failure handling", "",
           f"- `squeue -u $USER -o \"%.9i %.9T %.22R %j\" | grep {P['tag']}` ; logs in `outputs/slurm/<RUN_TAG>/train-<jobid>.out`.",
-          "- A failed pretrain (last segment) cancels its 9 SFT jobs (`kill-on-invalid-dep`); its GRPO groups then start, find no finished SFT candidate and exit 1 quickly.",
+          "- A failed pretrain (last segment) cancels its SFT jobs (`kill-on-invalid-dep`); its GRPO groups then start, find no finished SFT candidate and exit 1 quickly.",
           "- A failed SFT learning rate does not block GRPO: the group proceeds with the remaining finished candidates (`afterany`).",
           "- To resubmit part of the chain, delete the empty run dirs it would reuse (the launcher refuses non-empty dirs) and call "
-          "the launcher with `--tasks/--arms/--widths`; it always submits all three stages for the selection.",
+          "the launcher with `--tasks/--arms/--widths` (`--depths` on a depth-axis profile); it always submits all three stages for the selection.",
           f"- Analysis: `src/plot_grpo_task_lr_transfer.py` does not know the `{P['tag']}` run names yet; add templates built from the manifest "
           "(`run_name` fields) before plotting.", ""]
     with open(doc_path(dry), "w") as f:
         f.write("\n".join(L))
+
+
+# ----------------------------------------------------------------------------- GRPO-only seed replicates
+def write_doc_grpo_only(m, dry):
+    def rng(ids):
+        ids = sorted(i for i in ids if i)
+        return "-" if not ids else (f"{ids[0]}-{ids[-1]}" if len(ids) > 1 else str(ids[0]))
+
+    pg = P["grpo"]
+    if m["seeds"] == [None]:
+        return write_doc_grpo_relaunch(m, dry, rng)
+    L = [f"# {P['name']}: GRPO seed replicates of the `{P['tag']}` chain", "",
+         f"Submitted {m['submitted_at']}{' (DRY RUN)' if m['dry_run'] else ''} by `scripts/launch_mlp4_chain.py --profile {m['profile']}` "
+         f"(manifest with every job id / run dir: `docs/{os.path.basename(manifest_path(dry))}`).", "",
+         "## Why", "",
+         f"Seeds {m['seeds']} of every GRPO run of the `{P['tag']}` chain, started from the SAME SFT checkpoints "
+         f"(the `sft_best_{P['tag']}_<task>_<width>_<arm>` aliases; the chain's own runs are seed 42), to measure "
+         "seed-to-seed variability of the final evaluation reward and separate it from width / learning-rate effects. "
+         "`seed` sets the HF/TRL training RNG, completion sampling and the prompt order (TRL's RepeatSampler is seeded from "
+         "`args.seed`); the eval holdout split uses the fixed `_SPLIT_SEED` and is identical across seeds. Run names, run dirs "
+         f"and W&B names carry `{P['grpo_tag']}`.", "",
+         "## Settings", "",
+         f"Jobs run with `{P['sbatch_common']}` and `{pg['gres']}`. Run dirs are real directories under `{P['out_root']}`"
+         + (" and are symlinked into `outputs/` under the same name. " if P["link"] else ". ")
+         + f"Steps: gsm8k 3000 (CompleteP) / 5000 (baseline), kodcode 1000, numina 500; ng 8, total batch 128. "
+         f"Per-device batch: {pg['pdbs']}. Time limits: {pg['time']}" + (f", per-lr overrides {pg['time_by_lr']}" if pg.get("time_by_lr") else "")
+         + f". Extra keys: {pg['extra']}.", ""] + ([P["notes"], ""] if P.get("notes") else []) + [
+         "| seed | task | arm | width | LRs | jobs | waits for |", "|---|---|---|---|---|---|---|"]
+    g = collections.defaultdict(list)
+    for r in m["grpo"]:
+        g[(r["seed"], r["task"], r["arm"], r["width"])].append(r)
+    for (seed, t, arm, w), rs in g.items():
+        L.append(f"| {seed} | {t} | {arm} | {w} | {len(rs)} (2^{max(r['lr_pow2'] for r in rs)}..2^{min(r['lr_pow2'] for r in rs)}) "
+                 f"| {rng([r['job'] for r in rs])} | "
+                 + (f"probe job {rs[0]['gate']} (afterok)" if rs[0].get("gate") else
+                    ("SFT jobs " + ":".join(str(x) for x in rs[0]["after"]) if rs[0].get("after") else "-")) + " |")
+    if m.get("sft_pick"):
+        L += ["", f"Pinned SFT runs (`sft_pick`, as in the sweep these seeds replicate): {m['sft_pick']}; a pinned group's alias "
+                  "has that single candidate."]
+    L += ["", "## Monitoring / analysis", "",
+          f"- `squeue -u $USER -o \"%.9i %.9T %.22R %j\" | grep _s[0-9]_` ; logs in `outputs/slurm/<RUN_TAG>/train-<jobid>.out`.",
+          "- A missing SFT alias is created by the first job of its group (`sft_candidates` -> `scripts/select_best_sft.py`, lowest final eval_loss).",
+          f"- `python src/plot_grpo_mlp4_lr_transfer.py` reads `outputs/grpo_sft_best_{P['tag']}_*` and therefore picks these runs up as well "
+          "(the run dir name ends in the seed tag); group by `run_dir` containing `_s<seed>_` to separate seeds.", ""]
+    with open(doc_path(dry), "w") as f:
+        f.write("\n".join(L))
+
+
+def write_doc_grpo_relaunch(m, dry, rng):
+    pg = P["grpo"]
+    L = [f"# {P['name']}: GRPO stage of the `{P['tag']}` chain, relaunched", "",
+         f"Submitted {m['submitted_at']}{' (DRY RUN)' if m['dry_run'] else ''} by `scripts/launch_mlp4_chain.py --profile {m['profile']}` "
+         f"(manifest with every job id / run dir: `docs/{os.path.basename(manifest_path(dry))}`).", "",
+         "## Settings", "",
+         f"Jobs run with `{P['sbatch_common']}` and `{pg['gres']}`; run dirs are real directories under `{P['out_root']}` with the "
+         f"`{P['tag']}` chain's run names (seed 42). Steps: gsm8k 3000 (CompleteP) / 5000 (baseline), kodcode 1000, numina 500; "
+         f"ng 8, total batch 128. Per-device batch: {pg['pdbs']}. Time limits: {pg['time']}. Extra keys: {pg['extra']}.", ""]
+    L += ([P["notes"], ""] if P.get("notes") else [])
+    L += ["## Starting SFT runs", "",
+          "A group starts from the lowest-eval-loss finished SFT run among its candidates (`scripts/select_best_sft.py` at job "
+          "start, linked at the `sft_best_*` alias) unless the profile pins one LR (`sft_pick`); a pinned group has a single candidate.", "",
+          "| task | arm | width | SFT candidates (lr) | LRs | jobs | waits for |", "|---|---|---|---|---|---|---|"]
+    g = collections.defaultdict(list)
+    for r in m["grpo"]:
+        g[(r["task"], r["arm"], r["width"])].append(r)
+    for (t, arm, w), rs in g.items():
+        lrs = [re.search(r"_lr([0-9.e-]+)$", c).group(1) for c in rs[0]["sft_candidates"]]
+        cand = f"pinned {rs[0]['sft_pick']}" if rs[0].get("sft_pick") else "picker over " + ", ".join(lrs)
+        L.append(f"| {t} | {arm} | {w} | {cand} | {len(rs)} (2^{max(r['lr_pow2'] for r in rs)}..2^{min(r['lr_pow2'] for r in rs)}) "
+                 f"| {rng([r['job'] for r in rs])} | {('probe job ' + str(rs[0]['gate']) + ' (afterok)') if rs[0].get('gate') else '-'} |")
+    L += ["", "## Monitoring", "",
+          f"- `squeue -u $USER -p pli-c | grep {P['tag']}` ; logs in `outputs/slurm/<RUN_TAG>/train-<jobid>.out`.",
+          "- A gated group stays pending (DependencyNeverSatisfied, not cancelled) if its probe job fails; clear it with "
+          "`scontrol update JobId=<id> Dependency=` once the cause is understood.",
+          "- Each finished run holds the final model, `eval_results.json` (final eval) and `trainer_state.json` (eval history).", ""]
+    with open(doc_path(dry), "w") as f:
+        f.write("\n".join(L))
+
+
+def sft_jobs_from_manifest(path):
+    """(task, arm, width, depth) -> SFT job ids of a submitted chain manifest (for GRPO-only profiles whose SFT is still queued)."""
+    with open(path) as f:
+        m = json.load(f)
+    if m.get("dry_run"):
+        raise SystemExit(f"[ERROR] {path} is a dry-run manifest (no job ids)")
+    jobs = collections.defaultdict(list)
+    for r in m["sft"]:
+        jobs[(r["task"], r["arm"], r["width"], r.get("depth", m.get("depth")))].append(r["job"])
+    return dict(jobs)
+
+
+def parse_gates(items):
+    """--gate task=jobid ... -> {task: jobid}: a task's GRPO jobs start only after that (probe) job succeeded."""
+    gates = {}
+    for item in items or []:
+        task, _, jid = item.partition("=")
+        if task not in GRPO or not jid.isdigit():
+            raise SystemExit(f"[ERROR] --gate expects task=jobid, got {item!r}")
+        gates[task] = int(jid)
+    return gates
+
+
+def check_sft_pick(task, arm, s):
+    """A pinned SFT run must be finished at submission (the picker would otherwise find no candidate at job start)."""
+    sys.path.insert(0, os.path.join(REPO, "scripts"))
+    from select_best_sft import load_metrics
+    run_dir = sft_run(task, arm, s, grpo_sft_lrs(task, arm, s)[0])["output_dir"]
+    m = load_metrics(run_dir)
+    if not (m["complete"] and m["loss"] is not None):
+        raise SystemExit(f"[ERROR] pinned SFT run for {task} {arm} is not finished: {run_dir}")
+    return m
+
+
+def grpo_only_main(args, dry, points, arms, tasks):
+    seeds = tuple(args.seeds) if args.seeds else tuple(P["seeds"])
+    relaunch = seeds == (None,)   # the chain's own GRPO runs (seed 42, the chain's run names), not seed replicates
+    gates = parse_gates(args.gate)
+    sft_jobs = sft_jobs_from_manifest(P["sft_manifest"]) if P.get("sft_manifest") else {}
+    manifest = {"profile": args.profile, "tag": P["tag"], "grpo_tag": P.get("grpo_tag"), "seeds": list(seeds),
+                "submitted_at": dt.datetime.now().isoformat(timespec="seconds"), "dry_run": dry,
+                "out_root": P["out_root"], "template": P["template"], "axis": P.get("axis", "width"),
+                "depth": P.get("depth"), "width": P.get("width"), "points": list(points),
+                "account": P.get("account"), "sbatch_common": P["sbatch_common"],
+                "sft_pick": P.get("sft_pick", {}), "gates": gates, "grpo": []}
+    print(f"[plan] profile={args.profile} GRPO-only {'relaunch' if relaunch else 'seed replicates seeds=' + str(list(seeds))} of tag={P['tag']} "
+          f"points={list(points)} arms={arms} tasks={tasks} | out_root={P['out_root']} | sbatch_common='{P['sbatch_common']}' "
+          f"| gres='{P['grpo']['gres']}'")
+    for seed in seeds:
+        for task in tasks:
+            for arm in arms:
+                for s in points:
+                    w, d = dims(s)
+                    alias_path = os.path.join(P["out_root"], alias_name(task, arm, s))
+                    if not os.path.lexists(alias_path):
+                        print(f"[note] {alias_path} does not exist yet; the first job of the group links the best finished SFT run")
+                    prepare_alias(alias_name(task, arm, s), dry)
+                    runs = grpo_yaml_runs(task, arm, s, seed)
+                    for r in runs:
+                        prepare_dir(os.path.basename(r["output_dir"]), dry)
+                    sids = sft_jobs.get((task, arm, w, d), [])
+                    if P.get("sft_manifest") and not sids:
+                        raise SystemExit(f"[ERROR] no SFT jobs for {task} {arm} {w}x{d} in {P['sft_manifest']}")
+                    gate = gates.get(task)
+                    if gate and sids:
+                        raise SystemExit("[ERROR] --gate cannot be combined with a profile that depends on SFT jobs")
+                    pick = P.get("sft_pick", {}).get(task, {}).get(arm)
+                    pinned = check_sft_pick(task, arm, s) if pick else None
+                    sft_note = (f"SFT run pinned to lr {pick} (eval loss {pinned['loss']:.4f}) instead of the lowest-eval-loss run"
+                                if pick else "best finished SFT run picked at job start (lowest eval loss)")
+                    after_note = (f"afterany SFT jobs {sids}" if sids else
+                                  f"afterok probe job {gate}" if gate else "no dependencies")
+                    y = write_yaml(os.path.join(cfg_dir(dry), f"grpo_{task}_{arm}_{scale_label(s)}"
+                                                + ("" if seed is None else f"_s{seed}") + ".yaml"),
+                                   f"{P['name']}: GRPO pow2 LR sweep, " + ("" if seed is None else f"seed {seed}, ")
+                                   + f"{task} {arm} width {w} depth {d}\n"
+                                   f"(same SFT alias as the {P['tag']} chain; {sft_note}; {after_note})", runs)
+                    # a failed probe must not cancel the group: the jobs stay pending (DependencyNeverSatisfied)
+                    base = (dep("afterany", sids) if sids else
+                            f"--dependency=afterok:{gate} --kill-on-invalid-dep=no" if gate else "")
+                    ids = submit("submit_grpo.sh", y, base, [r["RUN_TAG"] for r in runs], dry)
+                    hi, lo = P["grpo"]["grid"][task][s]
+                    for n in range(hi, lo - 1, -1):
+                        r = grpo_run(task, arm, s, n, seed)
+                        manifest["grpo"].append(dict(seed=seed, task=task, arm=arm, width=w, depth=d, lr_pow2=-n, lr=r["lr"],
+                                                     tag=r["tag"], job=ids[r["tag"]], after=sids, gate=gate, sft_pick=pick,
+                                                     sft_candidates=runs[0]["sft_candidates"].split(","),
+                                                     alias=r["alias_path"],
+                                                     run_name=r["name"], output_dir=r["output_dir"], time=r["time"]))
+                    save_manifest(manifest, dry)
+                    print(f"[{'relaunch' if seed is None else 'seed ' + str(seed)}] GRPO {task} {arm} {w}x{d}: {len(runs)} jobs "
+                          f"{sorted(v for v in ids.values() if v)} ({sft_note}; {after_note})")
+    write_doc_grpo_only(manifest, dry)
+    print(f"\n{'DRY RUN: ' if dry else ''}runs: {len(manifest['grpo'])}; manifest: {manifest_path(dry)}; doc: {doc_path(dry)}")
+    return 0
 
 
 # ----------------------------------------------------------------------------- main
@@ -616,9 +1119,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--profile", choices=sorted(PROFILES), required=True)
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--widths", type=int, nargs="+", default=None)
+    ap.add_argument("--widths", type=int, nargs="+", default=None, help="width-axis profiles: subset of the widths")
+    ap.add_argument("--depths", type=int, nargs="+", default=None, help="depth-axis profiles: subset of the depths")
     ap.add_argument("--arms", nargs="+", default=list(ARMS))
-    ap.add_argument("--tasks", nargs="+", default=list(TASKS))
+    ap.add_argument("--tasks", nargs="+", default=None, help="default: the profile's `tasks`, else gsm8k numina kodcode")
+    ap.add_argument("--seeds", type=int, nargs="+", default=None,
+                    help="GRPO-only profiles: seeds to replicate (default: the profile's)")
+    ap.add_argument("--gate", nargs="+", default=None, metavar="TASK=JOBID",
+                    help="GRPO-only profiles: a task's jobs start only after this (probe) job succeeded (afterok, "
+                         "kept pending rather than cancelled if it fails)")
     ap.add_argument("--account", default=None,
                     help="SLURM account (default: the profile's, llama3b -> jthompson). On ailab use the account with "
                          "the highest fairshare (sshare -u $USER -o Account,User,FairShare -n); pli is rejected there.")
@@ -626,86 +1135,113 @@ def main():
     P = dict(PROFILES[args.profile])
     resolve_account(P, args.account)
     dry = args.dry_run
-    widths, arms, tasks = args.widths or list(P["widths"]), args.arms, args.tasks
+    depth_axis = P.get("axis") == "depth"
+    if (args.widths if depth_axis else args.depths):
+        raise SystemExit("[ERROR] select scale points with --depths on a depth-axis profile and --widths on a width-axis one")
+    points = list((args.depths if depth_axis else args.widths) or scale_points())
+    bad = [s for s in points if s not in scale_points()]
+    if bad:
+        raise SystemExit(f"[ERROR] scale points {bad} are not in the profile's {list(scale_points())}")
+    arms, tasks = args.arms, args.tasks or list(P.get("tasks", TASKS))
+    if P.get("grpo_only"):
+        return grpo_only_main(args, dry, points, arms, tasks)
     pp = P["pretrain"]
+    budget, steps = token_budget(), pretrain_steps()
 
     manifest = {"profile": args.profile, "tag": P["tag"], "submitted_at": dt.datetime.now().isoformat(timespec="seconds"),
-                "dry_run": dry, "out_root": P["out_root"], "template": P["template"], "depth": P["depth"],
-                "account": P.get("account"), "sbatch_common": P["sbatch_common"], "token_budget": TOKEN_BUDGET, "tokens_per_step": TOKENS_PER_STEP, "pretrain_steps": PRETRAIN_STEPS,
+                "dry_run": dry, "out_root": P["out_root"], "template": P["template"], "axis": P.get("axis", "width"),
+                "depth": P.get("depth"), "width": P.get("width"), "points": points,
+                "account": P.get("account"), "sbatch_common": P["sbatch_common"], "token_budget": budget,
+                "tokens_per_step": TOKENS_PER_STEP, "pretrain_steps": steps,
                 "pretrain": [], "sft": [], "grpo": []}
-    print(f"[plan] profile={args.profile} tag={P['tag']} template={P['template']} widths={widths} depth={P['depth']} "
-          f"| {TOKEN_BUDGET/1e9:g}B tokens -> {PRETRAIN_STEPS} steps; wd completep={PRETRAIN_WD['completep']} baseline=0.1 "
+    print(f"[plan] profile={args.profile} tag={P['tag']} template={P['template']} {scale_desc()} -> points {points} "
+          f"| {budget/1e9:g}B tokens -> {steps} steps; wd completep={pretrain_wd('completep')} baseline={pretrain_wd('baseline')} "
           f"| pretrain segments={pp['segments']} | out_root={P['out_root']} | sbatch_common='{P['sbatch_common']}'")
 
-    # ---- 1. pretrain: one YAML per (arm, width, segment); segment k afterany segment k-1 --------
+    # ---- 1. pretrain: one YAML per (arm, point, segment); segment k afterany segment k-1 --------
     pre_last = {}
     for arm in arms:
-        for w in widths:
-            r = pretrain_run(arm, w)
+        for s in points:
+            r = pretrain_run(arm, s)
+            w, d = r["width"], r["depth"]
+            if P.get("pretrain_done"):   # reuse a finished pretrain: verify, no job, no dependency for SFT
+                done = os.path.join(r["output_dir"], "train_results.json")
+                if not os.path.isfile(done):
+                    raise SystemExit(f"[ERROR] profile expects a finished pretrain but {done} is missing")
+                pre_last[(arm, s)] = None
+                manifest["pretrain"].append(dict(arm=arm, width=w, depth=d, lr=r["lr"], wd=r["wd"], steps=r["steps"], tag=r["tag"],
+                                                 segments=[], job=None, reused=True, run_name=r["name"],
+                                                 output_dir=r["output_dir"], time=pp["time"][s]))
+                save_manifest(manifest, dry)
+                print(f"[stage 1] pretrain {arm} {w}x{d}: finished earlier, reused ({r['output_dir']})")
+                continue
             prepare_dir(os.path.basename(r["output_dir"]), dry)
             seg_ids = []
             for seg in range(1, pp["segments"] + 1):
-                run = pretrain_yaml_run(arm, w, seg)
-                y = write_yaml(os.path.join(cfg_dir(dry), f"pretrain_{arm}_{w}" + (f"_seg{seg}" if seg > 1 else "") + ".yaml"),
-                               f"{P['name']} chain, stage 1: FineWeb-Edu pretrain, {arm} width {w} depth {P['depth']}, "
-                               f"{TOKEN_BUDGET/1e9:g}B tokens, segment {seg}/{pp['segments']} (generated by launch_mlp4_chain.py)", [run])
+                run = pretrain_yaml_run(arm, s, seg)
+                y = write_yaml(os.path.join(cfg_dir(dry), f"pretrain_{arm}_{scale_label(s)}" + (f"_seg{seg}" if seg > 1 else "") + ".yaml"),
+                               f"{P['name']} chain, stage 1: FineWeb-Edu pretrain, {arm} width {w} depth {d}, lr {r['lr']}, "
+                               f"{budget/1e9:g}B tokens, segment {seg}/{pp['segments']} (generated by launch_mlp4_chain.py)", [run])
                 base = dep("afterany", [seg_ids[-1]]) if seg_ids else ""
                 ids = submit("submit_pretrain.sh", y, base, [run["RUN_TAG"]], dry)
                 seg_ids.append(ids[run["RUN_TAG"]])
-            pre_last[(arm, w)] = seg_ids[-1]
-            manifest["pretrain"].append(dict(arm=arm, width=w, lr=r["lr"], wd=r["wd"], steps=r["steps"],
+            pre_last[(arm, s)] = seg_ids[-1]
+            manifest["pretrain"].append(dict(arm=arm, width=w, depth=d, lr=r["lr"], wd=r["wd"], steps=r["steps"],
                                              tag=r["tag"], segments=seg_ids, job=seg_ids[-1], run_name=r["name"],
-                                             output_dir=r["output_dir"], time=pp["time"][w]))
+                                             output_dir=r["output_dir"], time=pp["time"][s]))
             save_manifest(manifest, dry)
-            print(f"[stage 1] pretrain {arm} {w}: {len(seg_ids)} segment job(s) {seg_ids}")
+            print(f"[stage 1] pretrain {arm} {w}x{d}: {len(seg_ids)} segment job(s) {seg_ids}")
 
-    # ---- 2. SFT (one YAML per (arm, width): 3 tasks x 3 LRs, afterok the last pretrain segment) ----
+    # ---- 2. SFT (one YAML per (arm, point): tasks x LRs, afterok the last pretrain segment) ----
     sft_ids = {}
     for arm in arms:
-        for w in widths:
-            runs = sft_yaml_runs(arm, w, tasks)
+        for s in points:
+            w, d = dims(s)
+            runs = sft_yaml_runs(arm, s, tasks)
             for r in runs:
                 prepare_dir(os.path.basename(r["output_dir"]), dry)
-            y = write_yaml(os.path.join(cfg_dir(dry), f"sft_{arm}_{w}.yaml"),
-                           f"{P['name']} chain, stage 2: SFT 3-LR sweep, {arm} width {w} (afterok pretrain)", runs)
-            pid = pre_last[(arm, w)]
-            ids = submit("submit_finetune.sh", y, dep("afterok", [pid]), [r["RUN_TAG"] for r in runs], dry)
+            y = write_yaml(os.path.join(cfg_dir(dry), f"sft_{arm}_{scale_label(s)}.yaml"),
+                           f"{P['name']} chain, stage 2: SFT, {arm} width {w} depth {d} (afterok pretrain)", runs)
+            pid = pre_last[(arm, s)]
+            ids = submit("submit_finetune.sh", y, dep("afterok", [pid]) if pid else "", [r["RUN_TAG"] for r in runs], dry)
             sft_ids.update(ids)
             for task in tasks:
-                for lr in SFT[task]["lrs"]:
-                    r = sft_run(task, arm, w, lr)
-                    manifest["sft"].append(dict(task=task, arm=arm, width=w, lr=lr, tag=r["tag"],
+                for lr in sft_lrs(task, arm, s):
+                    r = sft_run(task, arm, s, lr)
+                    manifest["sft"].append(dict(task=task, arm=arm, width=w, depth=d, lr=lr, tag=r["tag"],
                                                 job=ids[r["tag"]], after=pid, run_name=r["name"],
-                                                output_dir=r["output_dir"], time=P["sft"]["time"][task]))
+                                                output_dir=r["output_dir"], time=tval(P["sft"]["time"][task], s)))
             save_manifest(manifest, dry)
-            print(f"[stage 2] SFT {arm} {w}: {len(runs)} jobs {sorted(v for v in ids.values() if v)} (afterok {pid})")
+            print(f"[stage 2] SFT {arm} {w}x{d}: {len(runs)} jobs {sorted(v for v in ids.values() if v)} "
+                  f"({'afterok ' + str(pid) if pid else 'no dependency, pretrain finished earlier'})")
 
-    # ---- 3. GRPO (one YAML per (task, arm, width), afterany the 3 SFT jobs) ------------------
+    # ---- 3. GRPO (one YAML per (task, arm, point), afterany the group's SFT jobs) ------------
     for task in tasks:
         for arm in arms:
-            for w in widths:
-                runs = grpo_yaml_runs(task, arm, w)
-                prepare_alias(alias_name(task, arm, w), dry)
+            for s in points:
+                w, d = dims(s)
+                runs = grpo_yaml_runs(task, arm, s)
+                prepare_alias(alias_name(task, arm, s), dry)
                 for r in runs:
                     prepare_dir(os.path.basename(r["output_dir"]), dry)
-                y = write_yaml(os.path.join(cfg_dir(dry), f"grpo_{task}_{arm}_{w}.yaml"),
-                               f"{P['name']} chain, stage 3: GRPO pow2 LR sweep, {task} {arm} width {w}\n"
-                               f"(afterany the 3 SFT jobs; best finished SFT run picked at job start)", runs)
-                sids = [sft_ids[sft_run(task, arm, w, lr)["tag"]] for lr in SFT[task]["lrs"]]
+                y = write_yaml(os.path.join(cfg_dir(dry), f"grpo_{task}_{arm}_{scale_label(s)}.yaml"),
+                               f"{P['name']} chain, stage 3: GRPO pow2 LR sweep, {task} {arm} width {w} depth {d}\n"
+                               f"(afterany the group's SFT jobs; best finished SFT run picked at job start)", runs)
+                sids = [sft_ids[sft_run(task, arm, s, lr)["tag"]] for lr in sft_lrs(task, arm, s)]
                 ids = submit("submit_grpo.sh", y, dep("afterany", sids), [r["RUN_TAG"] for r in runs], dry)
-                hi, lo = P["grpo"]["grid"][task][w]
+                hi, lo = P["grpo"]["grid"][task][s]
                 for n in range(hi, lo - 1, -1):
-                    r = grpo_run(task, arm, w, n)
-                    manifest["grpo"].append(dict(task=task, arm=arm, width=w, lr_pow2=-n, lr=r["lr"],
+                    r = grpo_run(task, arm, s, n)
+                    manifest["grpo"].append(dict(task=task, arm=arm, width=w, depth=d, lr_pow2=-n, lr=r["lr"],
                                                  tag=r["tag"], job=ids[r["tag"]], after=sids,
                                                  alias=r["alias_path"], run_name=r["name"],
-                                                 output_dir=r["output_dir"], time=P["grpo"]["time"][task][arm]))
+                                                 output_dir=r["output_dir"], time=r["time"]))
                 save_manifest(manifest, dry)
-                print(f"[stage 3] GRPO {task} {arm} {w}: {len(runs)} jobs "
+                print(f"[stage 3] GRPO {task} {arm} {w}x{d}: {len(runs)} jobs "
                       f"{sorted(v for v in ids.values() if v)} (afterany {sids})")
 
     write_doc(manifest, dry)
-    n = {k: len(v) for k, v in manifest.items() if isinstance(v, list)}
+    n = {k: len(v) for k, v in manifest.items() if isinstance(v, list) and k in ("pretrain", "sft", "grpo")}
     n_jobs = sum(len(r["segments"]) for r in manifest["pretrain"]) + n["sft"] + n["grpo"]
     print(f"\n{'DRY RUN: ' if dry else ''}runs: {n}; jobs: {n_jobs}; manifest: {manifest_path(dry)}; doc: {doc_path(dry)}")
     return 0

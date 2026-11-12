@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import torch
 from datasets import load_dataset, load_from_disk
 from transformers import (
@@ -1000,6 +1001,10 @@ def main():
         report_to=training_args.report_to,
         max_steps=training_args.max_steps,
         per_device_train_batch_size=training_args.per_device_train_batch_size,
+        # NOTE: --per_device_eval_batch_size is parsed but deliberately NOT forwarded: every GRPO eval runs with the HF
+        # default of 8 completions per device (one prompt x 8 generations). TRL also uses that value as the chunk
+        # size of the eval log-prob forward, and with 32 the 3B numina eval reserved 85-88 GB per GPU (local probe,
+        # 2026-11-12), more than an 80 GB H100 has. Forward it only together with a per-task memory check.
         gradient_accumulation_steps=training_args.gradient_accumulation_steps,
         learning_rate=training_args.learning_rate,
         warmup_steps=training_args.warmup_steps,
@@ -1022,6 +1027,7 @@ def main():
         fsdp_config=training_args.fsdp_config,
         save_steps=getattr(training_args, "save_steps", 500),
         save_total_limit=getattr(training_args, "save_total_limit", 3),
+        save_only_model=getattr(training_args, "save_only_model", False),   # checkpoints without optimizer/scheduler/rng state
         eval_strategy=eval_strategy,
         eval_steps=training_args.eval_steps if eval_dataset is not None else None,
         use_vllm=grpo_args.use_vllm,
@@ -1034,6 +1040,14 @@ def main():
         importance_sampling_level=grpo_args.importance_sampling_level,
         mask_truncated_completions=grpo_args.mask_truncated_completions,
     )
+
+    # A run keeps only its final model (see the end of main()). save_steps beyond the last step means no checkpoint
+    # is wanted at all, but with a save strategy set this transformers version still writes one at the end of
+    # training (at 3B: 21 GB, the weights a second time plus the optimizer state), so checkpointing is switched off.
+    if training_args.max_steps > 0 and grpo_config_kwargs["save_steps"] > training_args.max_steps:
+        logger.info("save_steps %s > max_steps %s: checkpointing off, final model + trainer_state.json only",
+                    grpo_config_kwargs["save_steps"], training_args.max_steps)
+        grpo_config_kwargs["save_strategy"] = "no"
 
     if grpo_args.generation_batch_size is not None:
         grpo_config_kwargs["generation_batch_size"] = grpo_args.generation_batch_size
@@ -1162,6 +1176,14 @@ def main():
     trainer.save_metrics("train", metrics)
     trainer.save_model()
 
+    # trainer_state.json (the eval history) goes to the top level of the run dir, where the analysis scripts look
+    # first, so that a finished run needs no checkpoint directory. Written before the final evaluation: it holds
+    # what a checkpoint at the last step holds (plus the train summary entry).
+    try:
+        trainer.save_state()
+    except Exception as e:  # never fail a finished run over the state file
+        logger.warning("Could not write trainer_state.json: %s", e)
+
     # -------------------------------------------------------------------------
     # Final evaluation
     # -------------------------------------------------------------------------
@@ -1170,6 +1192,22 @@ def main():
         eval_metrics = trainer.evaluate()
         trainer.log_metrics("eval", eval_metrics)
         trainer.save_metrics("eval", eval_metrics)
+
+    # Keep only the final model: the checkpoint of the last step duplicates it (and, unless save_only_model, adds the
+    # optimizer state). Remove that checkpoint once the final model and trainer_state.json are on disk. Checkpoints
+    # of earlier steps (save_total_limit > 1) are intermediate states and stay; KEEP_END_CHECKPOINT=1 opts out.
+    if trainer.is_world_process_zero() and os.environ.get("KEEP_END_CHECKPOINT", "0") != "1":
+        out_dir = training_args.output_dir
+        end_checkpoint = os.path.join(out_dir, f"checkpoint-{trainer.state.global_step}")
+        final_saved = os.path.isfile(os.path.join(out_dir, "trainer_state.json")) and any(
+            name.endswith((".safetensors", ".bin")) and name.startswith(("model", "pytorch_model"))
+            for name in os.listdir(out_dir))
+        if os.path.isdir(end_checkpoint) and final_saved:
+            try:
+                shutil.rmtree(end_checkpoint)
+                logger.info("Removed the end-of-training checkpoint %s (the final model is in %s)", end_checkpoint, out_dir)
+            except Exception as e:  # never fail a finished run over the cleanup
+                logger.warning("Could not remove %s: %s", end_checkpoint, e)
 
     try:
         import wandb  # type: ignore
