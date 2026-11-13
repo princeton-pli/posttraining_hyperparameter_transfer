@@ -37,6 +37,11 @@ Profiles (--profile):
                5B pretrain tokens, gsm8k only (one SFT run per group at the arm's pretrain LR, GRPO
                2^-16..2^-11), pli-c under cses with 4 GPUs per job, run dirs under outputs/ (CSES),
                tag mlp4_5B_depth. Submitted 2026-11-12. Use --depths (not --widths) to select a subset.
+  llama3b_pli_if  instruction following on the 3B model: SFT 3-LR sweep + GRPO 2^-15..2^-11 (seed 42) from the finished
+               3B pretrains, SFT as in llama3b_pli and GRPO as in llama3b_pli_grpo. Submitted 2026-11-13.
+  depth_sweep_sp_relr  stage 1 only (`pretrain_only`): baseline re-pretrain of depth_sweep at depths 32 / 48 with
+               lr 1e-3 (picked by local 100- and 300-step probes; the first runs' 1e-4 / 5e-5 were undertrained). Same tag,
+               so run names differ only by the LR. Submitted 2026-11-13.
 
 Common to all profiles:
   pretrain  FineWeb-Edu, batch 256 x 2048 tokens, max_steps = ceil(10e9 / 524288) = 19074
@@ -148,6 +153,22 @@ SFT = {
             eval_steps=500, save_steps=1000, max_eval_samples=1000,
         ),
     ),
+    # Instruction following (verified prompt/response pairs for allenai/IF_multi_constraints_upto5; local data from
+    # scripts/prepare_if_sft.py). Keys and the LR grid copied from scripts/config/sweep_params_finetune_if*.yaml: task=if
+    # renders "{prompt}\nResponse:" (the GRPO stage's if_response template) and the generation eval scores strict
+    # constraint satisfaction with the GRPO reward's checkers. The eval batch of 12 is what those sweeps used on 80 GB
+    # cards (fp32 logits of [batch, 1536, vocab]); profiles lower it for larger models via `extra_by_task`.
+    "if": dict(
+        ds_slug="IF_multi_constraints_upto5_SFT", lrs=["1e-4", "5e-4", "1e-3"], tokenizer_from_model=True,
+        project={"completep": "posttraining-finetune-if", "baseline": "posttraining-finetune-if-baseline"},
+        keys=dict(
+            task="if", dataset_name="UniLu/IF_multi_constraints_upto5_SFT", dataset_path="data/if_sft/train",
+            train_tokenized_cache="data/if_sft/train_tokenized", seed=42,
+            eval_holdout_size=500, max_seq_length=1536, max_new_tokens=1024, max_steps=1000,
+            per_device_eval_batch_size=12, total_batch_size=128, warmup_steps=100,
+            weight_decay=0.01, eval_steps=200, save_steps=500, max_eval_samples=250,
+        ),
+    ),
 }
 
 GRPO = {
@@ -209,6 +230,22 @@ GRPO = {
         ),
         postfix=lambda w, d, sfx, tag, lr: f"wikisql_gen8_depth{d}_{w}{sfx}_{tag}_lr{lr}",
         tag=lambda w, d, sfx, tag, n: f"wikisql_gen8_depth{d}_{w}{sfx}_{tag}_lr2pow-{n}",
+    ),
+    # Keys copied from scripts/config/sweep_params_grpo_if*.yaml (reward_mode auto -> if: the fraction of the
+    # ground-truth constraints a completion satisfies; run_grpo.sh sets prompt_column / solution_column for this
+    # dataset; evals every 200 steps by the run_grpo.sh default). Both arms ran 1000 steps in every earlier sweep.
+    "if": dict(
+        max_steps={"completep": 1000, "baseline": 1000},
+        project={"completep": "posttraining-grpo-if", "baseline": "posttraining-grpo-if-baseline"},
+        keys=dict(
+            dataset_name="allenai/IF_multi_constraints_upto5", reward_mode="auto",
+            prompt_template_path=PROMPTS, prompt_template_key="if_response",
+            train_tokenized_cache="/scratch/gpfs/CSES/ydong/data/if-multi-constraints-grpo-llama",
+            num_generations=8, total_batch_size=128, max_prompt_length=512,
+            max_completion_length=1024, eval_holdout_size=500,
+        ),
+        postfix=lambda w, d, sfx, tag, lr: f"if_sft_{w}_depth{d}{sfx}_{tag}_lr{lr}",
+        tag=lambda w, d, sfx, tag, n: f"grpo_if_sft_{w}_depth{d}{sfx}_{tag}_lr2pow-{n}",
     ),
 }
 
@@ -330,8 +367,8 @@ PROFILES["llama3b_pli_grpo"] = dict(
            "is the per-device load the chain's 2-GPU numina plan reached with generation_batch_size 64 (70.7 GB peak in the "
            "local worst-case probe, 80 GB cards); with 4 GPUs the default generation batch (128 = one round per optimizer "
            "step) gives the same 32 per device, so no generation_batch_size is set. Evals generate 8 completions per "
-           "device (the HF default; a larger eval batch does not fit numina on 80 GB). No intermediate checkpoints (save_steps 1000000); transformers still writes "
-           "checkpoint-<max_steps> (weights + optimizer, 21 GB) at the end, which also holds trainer_state.json. Time limits: see the "
+           "device (the HF default; a larger eval batch does not fit numina on 80 GB). No checkpoints at all (save_steps 1000000 > max_steps makes train_grpo.py switch "
+           "checkpointing off): a finished run holds the final model (7 GB) and a top-level trainer_state.json. Time limits: see the "
            "comment on the profile's `time`."),
     pretrain=_L3P["pretrain"], sft=_L3P["sft"],
     grpo=dict(pdbs=_L3P["grpo"]["pdbs"], grid=_L3P["grpo"]["grid"],
@@ -369,6 +406,39 @@ PROFILES["llama3b_pli_grpo_seeds"] = dict(
     _L3G, name="llama3b_pli_grpo_seeds", grpo_tag="mlp4_10B_pli_s{seed}", seeds=(1,),
     notes=("One more seed of the 3B GRPO sweep (`llama3b_pli_grpo`, seed 42) from the SAME SFT checkpoints, for a seed-to-seed "
            "comparison at 3B. " + _L3G["notes"]),
+)
+# Instruction following on the 3B model (2026-11-13): SFT 3-LR sweep + GRPO pow2 sweep from the FINISHED 3B pretrains
+# (`pretrain_done`, like width_sweep_wikisql), with the pipeline of the 3B gsm8k / kodcode runs: SFT as in llama3b_pli
+# (2 GPUs, 8 CPUs per GPU, final model only), GRPO as in llama3b_pli_grpo (4 GPUs, 10 CPUs per GPU, no checkpoints,
+# the picker chooses the SFT run with the lowest eval loss, seed 42 only). The user asked for the GRPO learning rates
+# 2^-15..2^-11 and a single seed. Same tag as the 3B chain, so the runs sit next to gsm8k / numina / kodcode; its own
+# `name` keeps configs, manifest and doc apart. CPUs per GPU differ between the two stages, so they are part of each
+# stage's `gres` here instead of `sbatch_common`.
+PROFILES["llama3b_pli_if"] = dict(
+    name="llama3b_pli_if", tag=_L3P["tag"], tasks=("if",), pretrain_done=True,
+    out_root=_L3P["out_root"], link=False, widths=_L3P["widths"], depth=_L3P["depth"], template=_L3P["template"],
+    account="cses", account_candidates=("cses", "pli"),
+    sbatch_common="--partition=pli-c --account={account}",
+    notes=("Instruction following (allenai/IF_multi_constraints_upto5) on the 3B model, from the finished 3B pretrains. SFT: the "
+           "IF sweeps' settings (1000 steps, batch 128, max_seq_length 1536, LR grid 1e-4 / 5e-4 / 1e-3, generation eval of 250 "
+           "held-out prompts every 200 steps) on 2 GPUs with per-device batch 2 (3072 tokens per micro-batch, below the 4 x 1024 "
+           "of the 3B kodcode SFT) and eval batch 8 as for the other long-sequence 3B tasks. GRPO: 1000 steps, ng 8, batch 128, "
+           "prompts <= 512 and completions <= 1024 tokens, i.e. the shape of 3B numina, so the same per-device batch 1 on 4 GPUs "
+           "(32 completions per device per step; numina peaked at 77 GB of 80 in the 4-GPU probe); learning rates 2^-15..2^-11, "
+           "seed 42 only, the SFT run with the lowest eval loss is picked at job start, no checkpoints (final model only). "
+           "Time limits are NOT from an IF probe (the local GPUs were in use by another user on 2026-11-13) but from the "
+           "measured 3B runs: SFT trains ~1.1-1.6h at the gsm8k SFT token throughput and its 6 generation evals at twice "
+           "kodcode's 512 new tokens add ~2.4-3.6h -> 8h; GRPO worst case (every completion 1024 tokens, as measured for numina: "
+           "41.7 s/step, 42 min per eval of 500 prompts) is 11.6h + 5 evals 3.5h + start-up / W&B ~0.5h = 15.6h -> 19h. Healthy "
+           "IF completions were ~110-170 tokens at width 2048, so most runs should finish well inside that."),
+    pretrain=_L3P["pretrain"],
+    sft=dict(pdbs={"if": {3072: 2}}, time={"if": "08:00:00"},
+             gres="--gres=gpu:2 --cpus-per-gpu=8 --mem-per-gpu=60G", extra={"save_strategy": "no"},
+             extra_by_task={"if": {"per_device_eval_batch_size": 8}}),
+    grpo=dict(pdbs={"if": {3072: 1}}, grid={"if": {3072: (15, 11)}},
+              time={"if": {"completep": "19:00:00", "baseline": "19:00:00"}},
+              gres="--gres=gpu:4 --cpus-per-gpu=10 --mem-per-gpu=60G",
+              extra={"save_steps": 1000000}),
 )
 # GRPO-only seed replicates of the width_sweep chain (2026-11-09): more seeds per (task, arm, width, lr) from the SAME
 # SFT checkpoints (the sft_best_mlp4_10B_* aliases), so that seed variability can be separated from width/transfer
@@ -502,6 +572,40 @@ PROFILES["depth_sweep"] = dict(
                                                  11: {8: "08:00:00", 16: "15:00:00", 32: "23:59:00", 48: "23:59:00"}}}},
               gres="--gres=gpu:4 --mem-per-gpu=40G",
               extra={"save_total_limit": 1, "save_only_model": "True"}),
+)
+# Baseline re-pretrain at depths 32 / 48 with a re-tuned learning rate (2026-11-13). depth_sweep's baseline LRs there
+# (1e-4 / 5e-5) left the models undertrained at 5B tokens (pretrain eval loss 4.13 / 4.85 against 3.64 at depth 8, SFT eval
+# loss 0.87 / 1.89), so their GRPO runs had no reward signal and were cancelled. Local 100-step probes on one H100 each (2026-11-13; the chain's pretrain settings with warmup 20
+# then a constant lr, so 80 steps run at the peak) compared 1e-4 and 4e-4 as the user asked: step-100 train / held-out loss
+# 8.90 / 8.78 (1e-4) vs 7.79 / 7.77 (4e-4) at depth 32 and 8.92 / 8.80 vs 7.79 / 7.77 at depth 48, no divergence, so 4e-4 at
+# both depths. Caveat: both 4e-4 runs sat at 7.79 from step 70 with the gradient norm down from 1.3 to 0.1, and 100 steps do
+# not show them leaving that plateau. The same probes at 7e-4 and 1e-3 (user's follow-up) reach the same plateau by step
+# 40-50 and tie with 4e-4 at step 100 (held-out loss 7.766 / 7.765 / 7.767 at depth 32, 7.767 / 7.765 / 7.768 at depth 48,
+# no divergence), so the 100-step probe cannot rank 4e-4 .. 1e-3. 300-step runs of the same probe at depth 48 separate them:
+# 1e-3 leaves the plateau at step ~190 and 4e-4 at step ~270 (step-300 train / held-out loss 6.92 / 6.84 vs 7.49 / 7.42; no
+# loss spike in either, one gradient-norm spike of 4.1 at 4e-4). The 4e-4 jobs submitted first (17477880 / 17477881, never
+# started; records in docs/*_cancelled_2026-11-13_lr4e-4.*) were therefore replaced by 1e-3 at both depths. Not covered by
+# the probes: depth 32 beyond step 100 (identical to depth 48 up to there), 7e-4 beyond step 100, and stability over a
+# full run at a peak of 1e-3, which is above the 5e-4 / 3e-4 the depth-8 / 16 baselines were pretrained with.
+# Stage 1 only (`pretrain_only`); same tag as depth_sweep, so the new run names differ from the old pretrains only by the
+# LR. Limits from the measured depth_sweep baseline wall times (5h22 / 7h16 on 4 GPUs) x ~1.25.
+_DS = PROFILES["depth_sweep"]
+PROFILES["depth_sweep_sp_relr"] = dict(
+    _DS, name="mlp4_5B_depth_sp_relr", depths=(32, 48), arms=("baseline",), pretrain_only=True,
+    pretrain_lr={"baseline": {32: "1e-3", 48: "1e-3"}},
+    pretrain=dict(_DS["pretrain"], time={32: "07:00:00", 48: "09:00:00"}),
+    notes=("Baseline re-pretrain at depths 32 / 48 with lr 1e-3 instead of depth_sweep's 1e-4 / 5e-5, which left the models "
+           "undertrained at 5B tokens (pretrain eval loss 4.13 / 4.85 against 3.64 at depth 8; SFT eval loss 0.87 / 1.89; GRPO "
+           "reward 0). The lr was picked by local 100-step probes of 1e-4 vs 4e-4 (warmup 20, then constant lr): step-100 train / "
+           "held-out loss 8.90 / 8.78 vs 7.79 / 7.77 at depth 32 and 8.92 / 8.80 vs 7.79 / 7.77 at depth 48, no divergence. Both "
+           "4e-4 probes sat at 7.79 from step 70 on with the gradient norm down from 1.3 to 0.1; 7e-4 and 1e-3 reach the same "
+           "plateau by step 40-50 and tie with 4e-4 at step 100 (held-out 7.766 / 7.765 / 7.767 at depth 32, 7.767 / 7.765 / 7.768 "
+           "at depth 48). 300-step probes at depth 48 separate them: 1e-3 leaves the plateau at step ~190, 4e-4 at step ~270 "
+           "(step-300 train / held-out loss 6.92 / 6.84 vs 7.49 / 7.42), so 1e-3 is used at both depths and the 4e-4 jobs "
+           "submitted first (17477880 / 17477881, never started) were cancelled. Untested: depth 32 and 7e-4 beyond step 100, and "
+           "stability of a full run at a 1e-3 peak (the depth-8 / 16 baselines used 5e-4 / 3e-4). "
+           "Everything else is depth_sweep's stage 1 (5B tokens = 9537 steps, warmup 500, cosine to 0.1, wd 0.1, 4 GPUs on pli-c "
+           "under cses, 2 checkpoints kept); limits 7h / 9h from the measured 5h22 / 7h16 of the first baseline pretrains."),
 )
 P = None   # active profile, set in main()
 
@@ -895,7 +999,9 @@ def write_doc(m, dry):
             "`train_results.json` exits immediately, otherwise it resumes from the newest complete checkpoint; SFT depends on the last segment. "
             if pp["segments"] > 1 else "")
          + ("**Stage 1 was not submitted**: the pretrains below had already finished (`train_results.json` verified at launch) and are reused; "
-            "SFT jobs therefore carry no dependency. " if P.get("pretrain_done") else ""), "",
+            "SFT jobs therefore carry no dependency. " if P.get("pretrain_done") else "")
+         + ("**Only stage 1 is submitted by this profile** (`pretrain_only`): the SFT / GRPO tables below are empty. "
+            if P.get("pretrain_only") else ""), "",
          "| arm | width | depth | lr | wd | steps | time/segment | jobs (segments) | run dir |", "|---|---|---|---|---|---|---|---|---|"]
     for r in m["pretrain"]:
         L.append(f"| {r['arm']} | {r['width']} | {r['depth']} | {r['lr']} | {r['wd']} | {r['steps']} | {r['time']} | "
@@ -1121,7 +1227,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--widths", type=int, nargs="+", default=None, help="width-axis profiles: subset of the widths")
     ap.add_argument("--depths", type=int, nargs="+", default=None, help="depth-axis profiles: subset of the depths")
-    ap.add_argument("--arms", nargs="+", default=list(ARMS))
+    ap.add_argument("--arms", nargs="+", default=None, help="default: the profile's `arms`, else both")
     ap.add_argument("--tasks", nargs="+", default=None, help="default: the profile's `tasks`, else gsm8k numina kodcode")
     ap.add_argument("--seeds", type=int, nargs="+", default=None,
                     help="GRPO-only profiles: seeds to replicate (default: the profile's)")
@@ -1142,7 +1248,7 @@ def main():
     bad = [s for s in points if s not in scale_points()]
     if bad:
         raise SystemExit(f"[ERROR] scale points {bad} are not in the profile's {list(scale_points())}")
-    arms, tasks = args.arms, args.tasks or list(P.get("tasks", TASKS))
+    arms, tasks = args.arms or list(P.get("arms", ARMS)), args.tasks or list(P.get("tasks", TASKS))
     if P.get("grpo_only"):
         return grpo_only_main(args, dry, points, arms, tasks)
     pp = P["pretrain"]
@@ -1191,6 +1297,12 @@ def main():
                                              output_dir=r["output_dir"], time=pp["time"][s]))
             save_manifest(manifest, dry)
             print(f"[stage 1] pretrain {arm} {w}x{d}: {len(seg_ids)} segment job(s) {seg_ids}")
+
+    if P.get("pretrain_only"):   # stage 1 only: SFT / GRPO from these pretrains are launched separately
+        write_doc(manifest, dry)
+        print(f"\n{'DRY RUN: ' if dry else ''}pretrain only: {len(manifest['pretrain'])} runs, "
+              f"{sum(len(r['segments']) for r in manifest['pretrain'])} jobs; manifest: {manifest_path(dry)}; doc: {doc_path(dry)}")
+        return 0
 
     # ---- 2. SFT (one YAML per (arm, point): tasks x LRs, afterok the last pretrain segment) ----
     sft_ids = {}

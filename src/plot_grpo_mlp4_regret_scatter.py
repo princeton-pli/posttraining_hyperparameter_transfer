@@ -20,13 +20,19 @@ Data: the run directories read by plot_grpo_mlp4_lr_transfer.py (finished runs o
 --include-running).  Writes results/grpo_mlp4_10B_lr_transfer/
     <task>_regret_diagonal_scatter.{png,pdf,svg}   one figure per task
     width_transfer_regret.csv                      one row per task / arm / width pair
+--with-3b adds a third row, 512 vs 3072 (3B), from the 3B runs of plot_grpo_llama3b_lr_transfer.py and
+writes to results/grpo_mlp4_10B_with_3b_lr_transfer/ instead (suffix _with_running under
+--include-running).  The 3B model is not a pure width point (depth 28, Llama-3.2-3B template), and
+while its sweeps are incomplete the regret of that row only covers the learning rates run so far.
+A 3B learning rate is taken from its finished seeds; where none has finished, from the runs still
+training (--include-running), as in plot_grpo_mlp4_with_3b_lr_transfer.py.
 --zoom writes <task>_regret_diagonal_scatter_zoom.* instead: the axes cover only the pairs that
 are healthy at both widths (both rewards at least half of the task's best), for tasks such as
 WikiSQL whose healthy rewards sit in a narrow band far from zero.
 
 Usage:
     python src/plot_grpo_mlp4_regret_scatter.py [--task gsm8k ...] [--metric late|final|best]
-                                                [--seeds all|42|1,2] [--include-running] [--zoom]
+                                                [--seeds all|42|1,2] [--include-running] [--zoom] [--with-3b]
 """
 
 import argparse
@@ -46,6 +52,7 @@ from matplotlib.ticker import MaxNLocator
 from plot_grpo_mlp4_lr_transfer import METRIC_COLUMN, METRIC_LABEL, OUT_DIR, TASKS, collect
 
 WIDTHS = (512, 1024, 2048)                       # the depth-8 width sweep; the 3B (3072 x 28) runs are a different family
+WIDTH_3B = 3072                                  # added as one more target row by --with-3b
 PANELS = [("baseline", "SP"), ("completep", "Scaled")]
 LR_NORM = Normalize(-17, -9)                     # log2 of the GRPO learning rate, the range of every sweep
 CMAP = plt.get_cmap("viridis")
@@ -57,7 +64,7 @@ INK, MUTED, HEADER = "#22313f", "#5b6875", "#3b4a5a"
 ABOVE, BELOW = "#f1f7fb", "#fcf6f3"              # better / worse at the wider width
 GRID, SPINE, DIAGONAL = "#e0e6ea", "#b8c0c9", "#6b7482"
 
-FIGSIZE, DPI = (7.15, 7.7), 240
+FIGSIZE, DPI = (7.15, 7.7), 240                  # the two-row figure; layout() extends it by one row pitch per extra row
 AX_W, AX_H = 0.290, 0.269                        # square panels (figure fractions)
 AX_X = (0.178, 0.632)
 AX_Y = (0.551, 0.201)
@@ -66,6 +73,27 @@ STYLE = {
     "axes.titlesize": 12, "axes.labelsize": 10, "axes.linewidth": 0.9, "axes.edgecolor": SPINE,
     "xtick.labelsize": 9, "ytick.labelsize": 9, "xtick.major.size": 3, "ytick.major.size": 3,
 }
+
+
+def width_label(width):
+    return f"{width} (3B)" if width == WIDTH_3B else str(width)
+
+
+def layout(n_rows):
+    """Figure size and vertical placement for n_rows rows of panels. The constants above describe two rows; every
+    further row adds one row pitch to the figure height, so panels, margins and text keep their size in inches.
+    Returns (figsize, panel height, panel bottoms from the top row down, scale, y) where `scale` converts a height and
+    `y` a position given as a fraction of the two-row figure (anchored to the nearer of its top / bottom edge)."""
+    ref = FIGSIZE[1]
+    pitch = (AX_Y[0] - AX_Y[1]) * ref
+    height = ref + (n_rows - 2) * pitch
+    scale = ref / height
+
+    def y(fraction):
+        return fraction * scale if fraction < 0.5 else 1 - (1 - fraction) * scale
+
+    bottoms = [AX_Y[1] * scale + (n_rows - 1 - row) * pitch / height for row in range(n_rows)]
+    return (FIGSIZE[0], height), AX_H * scale, bottoms, scale, y
 
 
 def seed_stats(points, column):
@@ -86,19 +114,19 @@ def transfer_regret(pairs):
     return int(source), int(own), float(pairs.loc[own, "mean_y"] - pairs.loc[source, "mean_y"])
 
 
-def regret_rows(name, points, column):
+def regret_rows(name, points, column, widths=WIDTHS):
     stats = seed_stats(points, column)
     n_prompts = int(points["n_eval_prompts"].iloc[0])
     rows = []
     for arm, _ in PANELS:
-        for target in WIDTHS[1:]:
-            pairs = pair_table(stats, arm, WIDTHS[0], target)
+        for target in widths[1:]:
+            pairs = pair_table(stats, arm, widths[0], target)
             if pairs.empty:
                 continue
             source, own, regret = transfer_regret(pairs)
             best = float(pairs.loc[own, "mean_y"])
             rows.append({
-                "task": name, "parameterization": arm, "base_width": WIDTHS[0], "target_width": target,
+                "task": name, "parameterization": arm, "base_width": widths[0], "target_width": target,
                 "n_shared_lrs": len(pairs), "shared_log2_lr_min": int(pairs.index.min()), "shared_log2_lr_max": int(pairs.index.max()),
                 "base_best_log2_lr": source, "target_best_log2_lr": own,
                 "base_best_reward": float(pairs.loc[source, "mean_x"]),
@@ -148,16 +176,17 @@ def draw_panel(ax, pairs, limits, show_bars, zoom):
                linewidths=1.1, zorder=5)
     count = int(outside.sum()) if zoom else int(at_zero.sum())
     note = f", {count} " + ("not shown" if zoom else "at zero") if count else ""
-    ax.text(0.04, 0.955, f"{len(pairs)} learning rates{note}\nregret {regret:.3f} at $2^{{{source}}}$",
+    ax.text(0.04, 0.955, f"{len(pairs)} learning rate{'s' if len(pairs) != 1 else ''}{note}\nregret {regret:.3f} at $2^{{{source}}}$",
             transform=ax.transAxes, ha="left", va="top", color=MUTED, fontsize=8, linespacing=1.35)
 
 
-def plot_task(name, points, metric, zoom):
+def plot_task(name, points, metric, zoom, widths=WIDTHS, out_dir=OUT_DIR, suffix=""):
     column = METRIC_COLUMN[metric]
     stats = seed_stats(points, column)
     seeds = sorted(points["seed"].unique())
     show_bars = bool((stats["count"] > 1).any())
-    base, targets = WIDTHS[0], WIDTHS[1:]
+    base, targets = widths[0], widths[1:]
+    figsize, ax_h, ax_y, scale, y = layout(len(targets))
     if zoom:    # window around the pairs that are healthy at both widths
         tables = [pair_table(stats, arm, base, target) for arm, _ in PANELS for target in targets]
         means = pd.concat([t[["mean_x", "mean_y"]] for t in tables if not t.empty])
@@ -168,33 +197,33 @@ def plot_task(name, points, metric, zoom):
         high = max(0.05, float(stats["max"].max()) * (1 + HEADROOM))
         limits = (-0.033 * high, high)
 
-    fig = plt.figure(figsize=FIGSIZE)
-    fig.suptitle(f"{TASKS[name]['title']}: width transfer" + (" (zoom)" if zoom else ""), y=0.966, fontsize=14, va="center")
+    fig = plt.figure(figsize=figsize)
+    fig.suptitle(f"{TASKS[name]['title']}: width transfer" + (" (zoom)" if zoom else ""), y=y(0.966), fontsize=14, va="center")
     handles = [Line2D([], [], linestyle="none", marker="o", markersize=7, color="#566573",
                       label="Seed mean" if show_bars else f"Seed {seeds[0]}")]
     if show_bars:
         handles.append(Line2D([], [], color=INK, linewidth=0.9, alpha=0.7, label="Seed range"))
     handles.append(Line2D([], [], linestyle="none", marker="o", markersize=11, markerfacecolor="none", markeredgecolor=INK,
                           markeredgewidth=1.1, label=f"Best learning rate at width {base}"))
-    fig.legend(handles=handles, loc="center", bbox_to_anchor=(0.55, 0.918), ncol=len(handles), frameon=False,
+    fig.legend(handles=handles, loc="center", bbox_to_anchor=(0.55, y(0.918)), ncol=len(handles), frameon=False,
                fontsize=9.5, handletextpad=0.5, columnspacing=2.0)
 
     for row, target in enumerate(targets):
-        fig.text(0.55, AX_Y[row] + AX_H + (0.054 if row == 0 else 0.026), f"{base} vs {target}", ha="center", va="center",
-                 color=HEADER, fontsize=11)
+        fig.text(0.55, ax_y[row] + ax_h + (0.054 if row == 0 else 0.026) * scale, f"{base} vs {width_label(target)}",
+                 ha="center", va="center", color=HEADER, fontsize=11)
         for col, (arm, title) in enumerate(PANELS):
-            ax = fig.add_axes([AX_X[col], AX_Y[row], AX_W, AX_H])
+            ax = fig.add_axes([AX_X[col], ax_y[row], AX_W, ax_h])
             draw_panel(ax, pair_table(stats, arm, base, target), limits, show_bars, zoom)
             if row == 0:
                 ax.set_title(title, pad=10)
             if row == len(targets) - 1:
                 ax.set_xlabel(f"Evaluation reward at width {base}")
             if col == 0:
-                ax.set_ylabel(f"Evaluation reward at width {target}")
+                ax.set_ylabel(f"Evaluation reward at width {width_label(target)}")
             else:
                 ax.tick_params(labelleft=False)
 
-    cax = fig.add_axes([0.310, 0.105, 0.470, 0.0173])
+    cax = fig.add_axes([0.310, y(0.105), 0.470, 0.0173 * scale])
     colorbar = fig.colorbar(ScalarMappable(norm=LR_NORM, cmap=CMAP), cax=cax, orientation="horizontal")
     ticks = list(range(int(LR_NORM.vmin), int(LR_NORM.vmax) + 1, 2))
     colorbar.set_ticks(ticks)
@@ -203,15 +232,15 @@ def plot_task(name, points, metric, zoom):
     colorbar.outline.set_edgecolor(SPINE)
     first = ("Same observed learning rate at both widths. Dashed line: equal reward. Axes zoomed to the healthy pairs."
              if zoom else "Same observed learning rate at both widths; no interpolation. Dashed line: equal reward.")
-    fig.text(0.545, 0.040, first, ha="center", va="center", color=MUTED, fontsize=8)
-    fig.text(0.545, 0.022, "Regret: best reward at the wider width minus its reward at the ringed learning rate.",
+    fig.text(0.545, y(0.040), first, ha="center", va="center", color=MUTED, fontsize=8)
+    fig.text(0.545, y(0.022), "Regret: best reward at the wider width minus its reward at the ringed learning rate.",
              ha="center", va="center", color=MUTED, fontsize=8)
 
-    stem = f"{name}_regret_diagonal_scatter" + ("" if metric == "late" else f"_{metric}") + ("_zoom" if zoom else "")
+    stem = f"{name}_regret_diagonal_scatter" + ("" if metric == "late" else f"_{metric}") + ("_zoom" if zoom else "") + suffix
     for extension in ("png", "pdf", "svg"):
-        fig.savefig(OUT_DIR / f"{stem}.{extension}", dpi=DPI)
+        fig.savefig(out_dir / f"{stem}.{extension}", dpi=DPI)
     plt.close(fig)
-    print(f"saved {OUT_DIR / stem}.{{png,pdf,svg}}")
+    print(f"saved {out_dir / stem}.{{png,pdf,svg}}")
 
 
 def report(name, rows, points, metric):
@@ -238,25 +267,40 @@ def main():
     parser.add_argument("--include-running", action="store_true", help="also use unfinished runs (latest checkpoint)")
     parser.add_argument("--zoom", action="store_true",
                         help="zoom the axes to the pairs healthy at both widths; writes *_zoom.* and leaves the csv alone")
+    parser.add_argument("--with-3b", action="store_true",
+                        help="add the row 512 vs 3072 (3B); writes to results/grpo_mlp4_10B_with_3b_lr_transfer/")
     args = parser.parse_args()
 
     seeds = "all" if args.seeds == "all" else [int(x) for x in args.seeds.split(",")]
-    df = collect(args.include_running, seeds)
-    df = df[df["hidden_size"].isin(WIDTHS)]
+    widths, out_dir, suffix = WIDTHS, OUT_DIR, ""
+    if args.with_3b:
+        import plot_grpo_mlp4_with_3b_lr_transfer as with_3b   # imported here: the width-only figure does not need the 3B readers
+        widths, out_dir = WIDTHS + (WIDTH_3B,), with_3b.OUT_DIR
+        suffix = "_with_running" if args.include_running else ""
+        df = with_3b.collect(seeds, args.include_running)
+        # per (task, arm, width, lr): the runs of the best-ranked status present (finished before stopped before running)
+        rank = df["status"].map({status: i for i, status in enumerate(with_3b.STATUS_RANK)})
+        df = df[rank == rank.groupby([df[c] for c in ("task", "parameterization", "hidden_size", "log2_lr")]).transform("min")]
+        tasks = [t for t in TASKS if ((df["task"] == t) & (df["hidden_size"] == WIDTH_3B)).any()]
+        out_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        df = collect(args.include_running, seeds)
+        tasks = [t for t in TASKS if (df["task"] == t).any()]
+    df = df[df["hidden_size"].isin(widths)]
     column = METRIC_COLUMN[args.metric]
     all_rows = []
-    for name in args.task or [t for t in TASKS if (df["task"] == t).any()]:
+    for name in args.task or tasks:
         points = df[df["task"] == name]
         if points.empty:
             print(f"{name}: no runs")
             continue
         with plt.rc_context(STYLE):
-            plot_task(name, points, args.metric, args.zoom)
-        rows = regret_rows(name, points, column)
+            plot_task(name, points, args.metric, args.zoom, widths, out_dir, suffix)
+        rows = regret_rows(name, points, column, widths)
         report(name, rows, points, args.metric)
         all_rows.extend(rows)
     if all_rows and not args.zoom:
-        table = OUT_DIR / ("width_transfer_regret.csv" if args.metric == "late" else f"width_transfer_regret_{args.metric}.csv")
+        table = out_dir / (("width_transfer_regret" if args.metric == "late" else f"width_transfer_regret_{args.metric}") + suffix + ".csv")
         pd.DataFrame(all_rows).to_csv(table, index=False)
         print(f"\n{len(all_rows)} rows -> {table}")
 
