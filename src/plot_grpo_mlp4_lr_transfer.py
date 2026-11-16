@@ -48,12 +48,17 @@ OUT_DIR = REPO_ROOT / "results/grpo_mlp4_10B_lr_transfer"
 RUN_RE = re.compile(r"grpo_sft_best_mlp4_10B_(?P<task>gsm8k|numina|kodcode|wikisql)_(?P<width>\d+)_(?P<arm>[a-z]+)_lr(?P<lr>[0-9.e-]+)_ng8_")
 SEED_RE = re.compile(r"_mlp4_10B_s(?P<seed>\d+)_lr")   # seed replicates (launch_mlp4_chain.py --profile width_sweep_seeds)
 CHAIN_SEED = 42                                       # the chain's own runs use run_grpo.sh's default seed
+# Clip-coefficient sweep runs (launch_mlp4_chain.py --profile width_sweep_clip) share the LR sweep's name prefix but run
+# mu > 1 at one lr per width: they are not LR-sweep points and are skipped here.
+CLIP_RE = re.compile(r"_mu\d+_eps")
 PANELS = [("baseline", "Standard"), ("completep", "Scaled")]
 TASKS = {
     "gsm8k": {"title": "GSM8k-Aug", "legend_loc": "lower left"},
     "numina": {"title": "NuminaMath-CoT", "legend_loc": "upper right"},
     "kodcode": {"title": "KodCode", "legend_loc": "lower left"},
     "wikisql": {"title": "WikiSQL", "legend_loc": "lower left"},
+    # no mlp4_10B width runs: only the 3B model ran this task on the new chain (see plot_grpo_mlp4_with_3b_lr_transfer.py)
+    "if": {"title": "Instruction following", "legend_loc": "lower left"},
 }
 METRIC_COLUMN = {"late": "late_eval_reward", "final": "final_eval_reward", "best": "best_eval_reward"}
 METRIC_LABEL = {"late": "mean of last two evals", "final": "final eval", "best": "best eval"}
@@ -71,7 +76,7 @@ def find_trainer_state(run_dir):
 def load_run(run_dir):
     """Metrics of one GRPO run: the reward statistics used by analyze_grpo_task_transfer.py."""
     m = RUN_RE.search(run_dir.name)
-    if not m:
+    if not m or CLIP_RE.search(run_dir.name):
         return None
     sm = SEED_RE.search(run_dir.name)
     row = {"task": m["task"], "hidden_size": int(m["width"]), "parameterization": m["arm"],

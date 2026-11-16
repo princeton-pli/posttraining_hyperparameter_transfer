@@ -26,6 +26,12 @@ writes to results/grpo_mlp4_10B_with_3b_lr_transfer/ instead (suffix _with_runni
 while its sweeps are incomplete the regret of that row only covers the learning rates run so far.
 A 3B learning rate is taken from its finished seeds; where none has finished, from the runs still
 training (--include-running), as in plot_grpo_mlp4_with_3b_lr_transfer.py.
+Instruction following (--with-3b only): no width sweep ran it on the mlp4_10B checkpoints, so its 512 / 1024 / 2048
+points are the earlier chain's runs (before the MLP-width fix), next to the 3B runs of the new chain, as in
+plot_grpo_mlp4_with_3b_lr_transfer.py. That chain also ran a decade grid (1e-5, 5e-5, 1e-4, 5e-4) at 512 and 1024:
+every rate run at both widths is a point (--if-grid pow2 keeps the powers of two only; --if-drop-blanked drops the two
+runs left blank in the September figure table). Its regret rows go to width_transfer_regret_if*.csv, so
+width_transfer_regret.csv holds the mlp4_10B chain only.
 --zoom writes <task>_regret_diagonal_scatter_zoom.* instead: the axes cover only the pairs that
 are healthy at both widths (both rewards at least half of the task's best), for tasks such as
 WikiSQL whose healthy rewards sit in a narrow band far from zero.
@@ -33,6 +39,7 @@ WikiSQL whose healthy rewards sit in a narrow band far from zero.
 Usage:
     python src/plot_grpo_mlp4_regret_scatter.py [--task gsm8k ...] [--metric late|final|best]
                                                 [--seeds all|42|1,2] [--include-running] [--zoom] [--with-3b]
+                                                [--if-grid all|pow2] [--if-drop-blanked]
 """
 
 import argparse
@@ -53,6 +60,7 @@ from plot_grpo_mlp4_lr_transfer import METRIC_COLUMN, METRIC_LABEL, OUT_DIR, TAS
 
 WIDTHS = (512, 1024, 2048)                       # the depth-8 width sweep; the 3B (3072 x 28) runs are a different family
 WIDTH_3B = 3072                                  # added as one more target row by --with-3b
+IF_TASK = "if"                                   # instruction following: widths from the earlier chain, see the docstring
 PANELS = [("baseline", "SP"), ("completep", "Scaled")]
 LR_NORM = Normalize(-17, -9)                     # log2 of the GRPO learning rate, the range of every sweep
 CMAP = plt.get_cmap("viridis")
@@ -77,6 +85,18 @@ STYLE = {
 
 def width_label(width):
     return f"{width} (3B)" if width == WIDTH_3B else str(width)
+
+
+def exponent(log2_lr):
+    """log2 of a learning rate: an int for a power of two, the exact float otherwise (the earlier chain's decade grid)."""
+    return int(round(log2_lr)) if abs(log2_lr - round(log2_lr)) < 1e-9 else float(log2_lr)
+
+
+def lr_text(log2_lr, mathtext=False):
+    """A learning rate from its log2: 2^k for a power of two, the decimal otherwise."""
+    if isinstance(log2_lr, int):
+        return f"$2^{{{log2_lr}}}$" if mathtext else f"2^{log2_lr}"
+    return f"{2.0 ** log2_lr:g}"
 
 
 def layout(n_rows):
@@ -111,7 +131,7 @@ def pair_table(stats, arm, base, target):
 def transfer_regret(pairs):
     """(lr best at the base width, lr best at the target width, regret at the target width); log2 lrs."""
     source, own = pairs["mean_x"].idxmax(), pairs["mean_y"].idxmax()
-    return int(source), int(own), float(pairs.loc[own, "mean_y"] - pairs.loc[source, "mean_y"])
+    return exponent(source), exponent(own), float(pairs.loc[own, "mean_y"] - pairs.loc[source, "mean_y"])
 
 
 def regret_rows(name, points, column, widths=WIDTHS):
@@ -127,7 +147,8 @@ def regret_rows(name, points, column, widths=WIDTHS):
             best = float(pairs.loc[own, "mean_y"])
             rows.append({
                 "task": name, "parameterization": arm, "base_width": widths[0], "target_width": target,
-                "n_shared_lrs": len(pairs), "shared_log2_lr_min": int(pairs.index.min()), "shared_log2_lr_max": int(pairs.index.max()),
+                "n_shared_lrs": len(pairs), "shared_log2_lr_min": exponent(pairs.index.min()),
+                "shared_log2_lr_max": exponent(pairs.index.max()),
                 "base_best_log2_lr": source, "target_best_log2_lr": own,
                 "base_best_reward": float(pairs.loc[source, "mean_x"]),
                 "target_reward_at_base_best_lr": float(pairs.loc[source, "mean_y"]), "target_best_reward": best,
@@ -176,7 +197,7 @@ def draw_panel(ax, pairs, limits, show_bars, zoom):
                linewidths=1.1, zorder=5)
     count = int(outside.sum()) if zoom else int(at_zero.sum())
     note = f", {count} " + ("not shown" if zoom else "at zero") if count else ""
-    ax.text(0.04, 0.955, f"{len(pairs)} learning rate{'s' if len(pairs) != 1 else ''}{note}\nregret {regret:.3f} at $2^{{{source}}}$",
+    ax.text(0.04, 0.955, f"{len(pairs)} learning rate{'s' if len(pairs) != 1 else ''}{note}\nregret {regret:.3f} at {lr_text(source, mathtext=True)}",
             transform=ax.transAxes, ha="left", va="top", color=MUTED, fontsize=8, linespacing=1.35)
 
 
@@ -251,10 +272,34 @@ def report(name, rows, points, metric):
         if row["seeds_at_transferred_lr"] > 1:
             spread = (f"; seed range there {row['target_seed_min_at_base_best_lr']:.3f}-"
                       f"{row['target_seed_max_at_base_best_lr']:.3f}")
-        print(f"  {row['parameterization']:<9} {row['base_width']} -> {row['target_width']:<5} lr 2^{row['base_best_log2_lr']} "
+        print(f"  {row['parameterization']:<9} {row['base_width']} -> {row['target_width']:<5} lr {lr_text(row['base_best_log2_lr'])} "
               f"gives {row['target_reward_at_base_best_lr']:.3f}, best {row['target_best_reward']:.3f} at "
-              f"2^{row['target_best_log2_lr']}: regret {row['regret']:.3f} (eval se {row['target_eval_se']:.3f}; "
+              f"{lr_text(row['target_best_log2_lr'])}: regret {row['regret']:.3f} (eval se {row['target_eval_se']:.3f}; "
               f"{row['n_shared_lrs']} shared lrs{spread})")
+
+
+def load_points(seeds, include_running, with_3b, with_if=False, if_grid="all", if_drop_blanked=False):
+    """The runs behind the figures: (runs, widths, output directory, file-name suffix, tasks). `with_3b` adds the 3B
+    runs as a further width and switches to the combined output directory. `with_if` (needs `with_3b`) adds
+    instruction following, whose widths are the earlier chain's runs; `if_grid` / `if_drop_blanked` select them as in
+    plot_grpo_mlp4_with_3b_lr_transfer.py."""
+    widths, out_dir, suffix = WIDTHS, OUT_DIR, ""
+    if with_3b:
+        import plot_grpo_mlp4_with_3b_lr_transfer as with_3b_runs   # imported here: the width-only figure does not need the 3B readers
+        widths, out_dir = WIDTHS + (WIDTH_3B,), with_3b_runs.OUT_DIR
+        suffix = "_with_running" if include_running else ""
+        df = with_3b_runs.collect(seeds, include_running, with_if=with_if, if_grid=if_grid, if_drop_blanked=if_drop_blanked)
+        # exact log2: the collector rounds it, which would merge a decade-grid rate with its nearest power of two
+        df = df.assign(log2_lr=[exponent(math.log2(lr)) for lr in df["grpo_lr"]])
+        # per (task, arm, width, lr): the runs of the best-ranked status present (finished before stopped before running)
+        rank = df["status"].map({status: i for i, status in enumerate(with_3b_runs.STATUS_RANK)})
+        df = df[rank == rank.groupby([df[c] for c in ("task", "parameterization", "hidden_size", "log2_lr")]).transform("min")]
+        tasks = [t for t in TASKS if ((df["task"] == t) & (df["hidden_size"] == WIDTH_3B)).any()]
+        out_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        df = collect(include_running, seeds)
+        tasks = [t for t in TASKS if (df["task"] == t).any()]
+    return df[df["hidden_size"].isin(widths)], widths, out_dir, suffix, tasks
 
 
 def main():
@@ -269,40 +314,34 @@ def main():
                         help="zoom the axes to the pairs healthy at both widths; writes *_zoom.* and leaves the csv alone")
     parser.add_argument("--with-3b", action="store_true",
                         help="add the row 512 vs 3072 (3B); writes to results/grpo_mlp4_10B_with_3b_lr_transfer/")
+    parser.add_argument("--if-grid", choices=["all", "pow2"], default="all",
+                        help="instruction following, earlier-chain widths: every finished run (default) or powers of two only")
+    parser.add_argument("--if-drop-blanked", action="store_true",
+                        help="instruction following: drop the two runs left blank in the September figure table")
     args = parser.parse_args()
 
     seeds = "all" if args.seeds == "all" else [int(x) for x in args.seeds.split(",")]
-    widths, out_dir, suffix = WIDTHS, OUT_DIR, ""
-    if args.with_3b:
-        import plot_grpo_mlp4_with_3b_lr_transfer as with_3b   # imported here: the width-only figure does not need the 3B readers
-        widths, out_dir = WIDTHS + (WIDTH_3B,), with_3b.OUT_DIR
-        suffix = "_with_running" if args.include_running else ""
-        df = with_3b.collect(seeds, args.include_running)
-        # per (task, arm, width, lr): the runs of the best-ranked status present (finished before stopped before running)
-        rank = df["status"].map({status: i for i, status in enumerate(with_3b.STATUS_RANK)})
-        df = df[rank == rank.groupby([df[c] for c in ("task", "parameterization", "hidden_size", "log2_lr")]).transform("min")]
-        tasks = [t for t in TASKS if ((df["task"] == t) & (df["hidden_size"] == WIDTH_3B)).any()]
-        out_dir.mkdir(parents=True, exist_ok=True)
-    else:
-        df = collect(args.include_running, seeds)
-        tasks = [t for t in TASKS if (df["task"] == t).any()]
-    df = df[df["hidden_size"].isin(widths)]
+    df, widths, out_dir, suffix, tasks = load_points(seeds, args.include_running, args.with_3b, with_if=args.with_3b,
+                                                     if_grid=args.if_grid, if_drop_blanked=args.if_drop_blanked)
+    if_variant = ("_pow2" if args.if_grid == "pow2" else "") + ("_blanked_dropped" if args.if_drop_blanked else "")
     column = METRIC_COLUMN[args.metric]
-    all_rows = []
+    tables = {}   # csv tag -> rows; instruction following (earlier-chain widths) is kept out of the mlp4_10B table
     for name in args.task or tasks:
         points = df[df["task"] == name]
         if points.empty:
-            print(f"{name}: no runs")
+            print(f"{name}: no runs" + (" (instruction following needs --with-3b)" if name == IF_TASK and not args.with_3b else ""))
             continue
+        variant = if_variant if name == IF_TASK else ""
         with plt.rc_context(STYLE):
-            plot_task(name, points, args.metric, args.zoom, widths, out_dir, suffix)
+            plot_task(name, points, args.metric, args.zoom, widths, out_dir, variant + suffix)
         rows = regret_rows(name, points, column, widths)
         report(name, rows, points, args.metric)
-        all_rows.extend(rows)
-    if all_rows and not args.zoom:
-        table = out_dir / (("width_transfer_regret" if args.metric == "late" else f"width_transfer_regret_{args.metric}") + suffix + ".csv")
-        pd.DataFrame(all_rows).to_csv(table, index=False)
-        print(f"\n{len(all_rows)} rows -> {table}")
+        tables.setdefault("_if" + variant if name == IF_TASK else "", []).extend(rows)
+    for tag, rows in tables.items():
+        if rows and not args.zoom:
+            table = out_dir / ("width_transfer_regret" + tag + ("" if args.metric == "late" else f"_{args.metric}") + suffix + ".csv")
+            pd.DataFrame(rows).to_csv(table, index=False)
+            print(f"\n{len(rows)} rows -> {table}")
 
 
 if __name__ == "__main__":

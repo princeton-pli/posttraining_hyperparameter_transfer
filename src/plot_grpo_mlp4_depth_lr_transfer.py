@@ -6,8 +6,16 @@ curve per depth at a fixed width, "Standard" (baseline) and "Scaled" (CompleteP)
 palette, log2 axis.
 
 Data: the GRPO run directories
-    outputs/grpo_sft_best_mlp4_5B_depth_<task>_<width>_depth<depth>_<arm>_lr<lr>_ng8_*
-(trainer_state.json at the top level or in the newest checkpoint).  Run status:
+    outputs/grpo_sft_best_mlp4_5B_depth[_pre4e-4|_relr]_<task>_<width>_depth<depth>_<arm>_lr<lr>_ng8_*
+(trainer_state.json at the top level or in the newest checkpoint).
+
+Chains: every curve is drawn from the first chain (no suffix) except Standard at depths 32 and 48.  The first chain's
+Standard pretrains there (lr 1e-4 / 5e-5) were undertrained and its GRPO runs were cancelled at zero reward, so those two
+depths were redone from pretrains at lr 4e-4 (`_pre4e-4`) and at lr 1e-3 (`_relr`), each followed by a 4-LR SFT sweep
+(the other curves have one SFT run, at the pretrain lr).  The figure uses the 4e-4 chain (the user's choice: the
+pretrain lr closest to the first chain's Standard depths 8 / 16, 5e-4 / 3e-4); --standard-deep relr|first draws another.
+
+Run status:
     done     train_results.json present
     stopped  unfinished, train.log idle for IDLE_MINUTES
     running  unfinished, train.log still being written          drawn with --include-running only
@@ -27,12 +35,16 @@ never mixes them.  The distinction matters for --collapsed-best: the first eval 
 has already collapsed, so the best EVAL reward of a collapsed run is still near zero, while its best TRAINING reward
 (the mean over steps 1-200) shows what it reached before collapsing.
 
-Writes results/grpo_mlp4_5B_depth_lr_transfer/run_metrics.csv (one row per run directory, all statuses) and
-<task>_depth_baseline_vs_scaled[_train][_<metric>][_collapsed_best][_with_running].{png,pdf,svg}.
+Writes results/grpo_mlp4_5B_depth_lr_transfer/run_metrics.csv (one row per run directory, all chains and statuses) and
+<task>_depth_baseline_vs_scaled[_train][_<metric>][_collapsed_best][_standard_<chain>][_with_running].{png,pdf,svg}.
+Next to each figure, the numbers it draws: <figure name>_points.csv (one row per plotted run: `value` is the plotted
+reward, with the run's chain, status and step) and <figure name>_wide.csv (one row per curve, one column per learning
+rate, the layout of plot_grpo_mlp4_lr_transfer.py's results_wide.csv).
 
 Usage:
     python src/plot_grpo_mlp4_depth_lr_transfer.py [--task gsm8k ...] [--metric late|final|best] [--reward eval|train]
                                                    [--collapsed-best] [--include-running]
+                                                   [--standard-deep pre4e-4|relr|first]
 """
 
 import argparse
@@ -56,8 +68,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 OUTPUTS = REPO_ROOT / "outputs"
 OUT_DIR = REPO_ROOT / "results/grpo_mlp4_5B_depth_lr_transfer"
 TAG = "mlp4_5B_depth"
-RUN_RE = re.compile(rf"grpo_sft_best_{TAG}_(?P<task>gsm8k|numina|kodcode|wikisql)_(?P<width>\d+)_depth(?P<depth>\d+)"
-                    r"_(?P<arm>baseline|completep)_lr(?P<lr>[0-9.e-]+)_ng8_")
+CHAINS = {"": "first", "_pre4e-4": "pre4e-4", "_relr": "relr"}   # tag suffix in the run name -> chain, see the docstring
+REDONE_ARM, REDONE_DEPTHS = "baseline", (32, 48)                 # the curves --standard-deep picks a chain for
+DEFAULT_REDONE_CHAIN = "pre4e-4"
+RUN_RE = re.compile(rf"grpo_sft_best_{TAG}(?P<chain>(?:_pre4e-4|_relr)?)_(?P<task>gsm8k|numina|kodcode|wikisql)"
+                    r"_(?P<width>\d+)_depth(?P<depth>\d+)_(?P<arm>baseline|completep)_lr(?P<lr>[0-9.e-]+)_ng8_")
 IDLE_MINUTES = 30        # an unfinished run whose train.log is older than this is no longer training
 COLLAPSE_REWARD = 0.03   # a run "collapsed to zero" when its last eval reward is below this (healthy runs here: >= 0.14)
 MARKERS = {   # per-status markers for the scripts that import them; this script draws every run with MARKERS["done"]
@@ -92,7 +107,7 @@ def load_run(run_dir, now):
     if not m:
         return None
     row = {"task": m["task"], "hidden_size": int(m["width"]), "depth": int(m["depth"]), "parameterization": m["arm"],
-           "grpo_lr": float(m["lr"]), "log2_lr": round(math.log2(float(m["lr"]))),
+           "chain": CHAINS[m["chain"]], "grpo_lr": float(m["lr"]), "log2_lr": round(math.log2(float(m["lr"]))),
            "status": run_status(run_dir, now), "run_dir": run_dir.name}
     state_path = find_trainer_state(run_dir)
     if state_path is None:
@@ -121,7 +136,13 @@ def collect():
     now = time.time()
     rows = [load_run(p, now) for p in sorted(OUTPUTS.glob(f"grpo_sft_best_{TAG}_*"))]
     df = pd.DataFrame([r for r in rows if r is not None])
-    return df.sort_values(["task", "parameterization", "depth", "grpo_lr"]).reset_index(drop=True)
+    return df.sort_values(["task", "parameterization", "depth", "chain", "grpo_lr"]).reset_index(drop=True)
+
+
+def figure_runs(points, redone_chain):
+    """The runs of the chain each curve is drawn from: the first chain, `redone_chain` for Standard at depths 32 / 48."""
+    redone = (points["parameterization"] == REDONE_ARM) & points["depth"].isin(REDONE_DEPTHS)
+    return points[points["chain"] == pd.Series("first", index=points.index).mask(redone, redone_chain)]
 
 
 def select(points, shown, metric, reward, collapsed_best):
@@ -165,11 +186,32 @@ def plot_task(name, points, drawn, reward, stem):
     print(f"saved {OUT_DIR / stem}.{{png,pdf,svg}}")
 
 
-def report(name, points, drawn, metric, reward):
+POINT_COLUMNS = ["task", "parameterization", "depth", "chain", "grpo_lr", "log2_lr", "value", "mark", "status", "last_step",
+                 "max_steps", "n_evals", "n_eval_prompts", "late_eval_reward", "final_eval_reward", "best_eval_reward",
+                 "late_eval_truncated", "late_train_reward", "best_train_reward", "run_dir"]
+
+
+def write_points(drawn, stem):
+    """The numbers of one figure, see the module docstring. Returns the wide table."""
+    points = drawn.sort_values(["parameterization", "depth", "grpo_lr"])
+    points[[c for c in POINT_COLUMNS if c in points]].to_csv(OUT_DIR / f"{stem}_points.csv", index=False)
+    wide = points.pivot(index=["task", "parameterization", "depth", "chain"], columns="log2_lr", values="value")
+    wide.columns = [f"2^{int(e)}" for e in wide.columns]
+    wide.reset_index().to_csv(OUT_DIR / f"{stem}_wide.csv", index=False, float_format="%.6f")
+    print(f"saved {OUT_DIR / stem}_{{points,wide}}.csv")
+    return wide
+
+
+def report(name, points, drawn, metric, reward, redone_chain):
     column = f"{metric}_{reward}_reward"
     counts = points["status"].value_counts()
     print(f"\n{TASKS[name]['title']}: " + ", ".join(f"{counts.get(s, 0)} {s}" for s in ("done", "stopped", "running", "pending"))
-          + f"; {REWARD_LABEL[reward].lower()}, {METRIC_LABEL[metric]}")
+          + f"; {REWARD_LABEL[reward].lower()}, {METRIC_LABEL[metric]}; Standard depths "
+          + ", ".join(map(str, REDONE_DEPTHS)) + f" from the {redone_chain} chain")
+    for r in points[points["status"] == "running"].itertuples():
+        shown = "drawn at its latest evals" if (drawn["run_dir"] == r.run_dir).any() else "not drawn"
+        print(f"  running   {r.parameterization:<9} depth {r.depth:<3} lr 2^{r.log2_lr}: step {int(r.last_step)}/{int(r.max_steps)}, "
+              f"{reward} reward {getattr(r, column):.3f} so far, {shown}")
     for r in drawn[drawn["status"] == "stopped"].itertuples():
         print(f"  stopped   {r.parameterization:<9} depth {r.depth:<3} lr 2^{r.log2_lr}: step {int(r.last_step)}/{int(r.max_steps)}, "
               f"{reward} reward {getattr(r, column):.3f}, truncated fraction {r.late_eval_truncated:.2f}")
@@ -200,6 +242,9 @@ def main():
                         help="draw a run that collapsed to zero reward at its highest reward of the run")
     parser.add_argument("--include-running", action="store_true",
                         help="also draw runs that are still training, from their latest checkpoint")
+    parser.add_argument("--standard-deep", choices=[c for c in CHAINS.values()], default=DEFAULT_REDONE_CHAIN,
+                        help="chain of the Standard curves at depths 32 / 48: pretrain lr 4e-4 (default), 1e-3 (relr) or "
+                             "the first chain's undertrained runs")
     args = parser.parse_args()
 
     df = collect()
@@ -208,17 +253,19 @@ def main():
     print(f"{len(df)} runs -> {OUT_DIR / 'run_metrics.csv'}")
     shown = ["done", "stopped"] + (["running"] if args.include_running else [])
     for name in args.task or [t for t in TASKS if (df["task"] == t).any()]:
-        points = df[df["task"] == name]
+        points = figure_runs(df[df["task"] == name], args.standard_deep)
         drawn = select(points, shown, args.metric, args.reward, args.collapsed_best)
         if drawn.empty:
             print(f"{name}: no runs to draw")
             continue
         stem = (f"{name}_depth_baseline_vs_scaled" + ("_train" if args.reward == "train" else "")
                 + ("" if args.metric == "late" else f"_{args.metric}") + ("_collapsed_best" if args.collapsed_best else "")
+                + ("" if args.standard_deep == DEFAULT_REDONE_CHAIN else f"_standard_{args.standard_deep}")
                 + ("_with_running" if args.include_running else ""))
         with plt.rc_context(PAPER_STYLE):
             plot_task(name, points, drawn, args.reward, stem)
-        report(name, points, drawn, args.metric, args.reward)
+        write_points(drawn, stem)
+        report(name, points, drawn, args.metric, args.reward, args.standard_deep)
 
 
 if __name__ == "__main__":
