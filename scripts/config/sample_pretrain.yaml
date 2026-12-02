@@ -1,0 +1,65 @@
+# Stage 1: FineWeb-Edu pretraining, width 512, depth 8, 10B tokens (19074 steps of 256 x 2048 tokens).
+# One run per parameterization. Submit with:
+#   SWEEP_PARAMS_YAML=scripts/config/sample_pretrain.yaml ./scripts/submit_pretrain.sh
+#
+# Other widths: set_hidden_size 1024 / 2048 (per_device_train_batch_size 4 at 2048); learning rates
+# and weight decay stay the same. train_tokenized_cache is built by scripts/prebuild_fineweb_cache.py.
+# Each key is exported as an environment variable to scripts/run_pretrain.sh; SBATCH_ARGS is appended
+# to the sbatch call (add your --account / --partition there, or in SBATCH_ARGS_BASE).
+
+runs:
+  # CompleteP (proper_scaling=True): learning_rate is the base rate eta_0 at width 512.
+  - RUN_TAG: "pretrain_512_depth8_completep"
+    model_name_or_path: "llama"
+    from_pretrained: "False"
+    proper_scaling: "True"
+    data_mode: "text"
+    text_column: "text"
+    dataset_name: "HuggingFaceFW/fineweb-edu"
+    dataset_config: "sample-10BT"
+    train_tokenized_cache: "data/fineweb-edu-sample10BT-llama3.2-1B"
+    max_seq_length: 2048
+    learning_rate: "1e-3"
+    max_steps: 19074
+    per_device_train_batch_size: 8
+    total_batch_size: 256
+    warmup_steps: 500
+    weight_decay: 0.057670127
+    save_steps: 1000
+    eval_steps: 1000
+    eval_holdout_size: 1000
+    set_hidden_size: 512
+    set_num_hidden_layers: 8
+    mlp_ratio: 4
+    run_name_postfix: "512_depth8_completep"
+    project_name: "posttraining"
+    output_dir: "outputs/pretrain_512_depth8_completep"
+    SBATCH_ARGS: "--gres=gpu:8 --time=07:00:00"
+
+  # Standard parameterization (proper_scaling=False).
+  - RUN_TAG: "pretrain_512_depth8_baseline"
+    model_name_or_path: "llama"
+    from_pretrained: "False"
+    proper_scaling: "False"
+    data_mode: "text"
+    text_column: "text"
+    dataset_name: "HuggingFaceFW/fineweb-edu"
+    dataset_config: "sample-10BT"
+    train_tokenized_cache: "data/fineweb-edu-sample10BT-llama3.2-1B"
+    max_seq_length: 2048
+    learning_rate: "5e-4"
+    max_steps: 19074
+    per_device_train_batch_size: 8
+    total_batch_size: 256
+    warmup_steps: 500
+    weight_decay: 0.1
+    save_steps: 1000
+    eval_steps: 1000
+    eval_holdout_size: 1000
+    set_hidden_size: 512
+    set_num_hidden_layers: 8
+    mlp_ratio: 4
+    run_name_postfix: "512_depth8_baseline"
+    project_name: "posttraining-baseline"
+    output_dir: "outputs/pretrain_512_depth8_baseline"
+    SBATCH_ARGS: "--gres=gpu:8 --time=07:00:00"

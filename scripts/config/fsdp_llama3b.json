@@ -1,0 +1,9 @@
+{
+  "transformer_layer_cls_to_wrap": ["LlamaDecoderLayer"],
+  "use_orig_params": true,
+  "sync_module_states": true,
+  "limit_all_gathers": true,
+  "forward_prefetch": true,
+  "backward_prefetch": "backward_pre",
+  "activation_checkpointing": false
+}

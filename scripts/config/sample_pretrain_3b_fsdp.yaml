@@ -1,0 +1,44 @@
+# Stage 1 at 3B parameters: Llama-3.2-3B shape (width 3072, depth 28, MLP width 8192), CompleteP,
+# 10B tokens of FineWeb-Edu on 4 x 80 GB GPUs with FSDP. The run does not fit one 24-hour job, so it
+# is submitted as chained segments: with auto_resume=1 every segment continues from the newest
+# checkpoint in output_dir and exits at once when the run has already finished.
+# See scripts/examples/launch_pretrain_3b_segments.sh.
+#
+# Standard parameterization: proper_scaling "False", learning_rate "5e-4", weight_decay 0.1.
+
+runs:
+  - RUN_TAG: "pretrain_3072_depth28_completep"
+    model_name_or_path: "llama"
+    from_pretrained: "False"
+    template_config: "meta-llama/Llama-3.2-3B"
+    proper_scaling: "True"
+    data_mode: "text"
+    text_column: "text"
+    dataset_name: "HuggingFaceFW/fineweb-edu"
+    dataset_config: "sample-10BT"
+    train_tokenized_cache: "data/fineweb-edu-sample10BT-llama3.2-1B"
+    max_seq_length: 2048
+    learning_rate: "1e-3"
+    max_steps: 19074
+    per_device_train_batch_size: 4
+    total_batch_size: 256
+    warmup_steps: 500
+    weight_decay: 0.057670127
+    save_steps: 500
+    eval_steps: 1000
+    eval_holdout_size: 1000
+    set_hidden_size: 3072
+    set_num_hidden_layers: 28
+    mlp_ratio: 4
+    set_intermediate_size: 8192
+    save_total_limit: 2
+    auto_resume: 1
+    fsdp: "full_shard auto_wrap"
+    fsdp_config: "scripts/config/fsdp_llama3b.json"
+    gradient_checkpointing_kwargs: "{\"use_reentrant\": false}"
+    run_name_postfix: "3072_depth28_completep"
+    project_name: "posttraining"
+    output_dir: "outputs/pretrain_3072_depth28_completep"
+    # One W&B run across all segments (any fixed id works).
+    WANDB_RESUME_RUN_ID: "pretrain_3072_depth28_completep"
+    SBATCH_ARGS: "--cpus-per-gpu=8 --gres=gpu:4 --mem-per-gpu=60G --time=23:00:00"

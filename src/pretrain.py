@@ -610,7 +610,7 @@ def main():
     use_custom_model = ("llama" == training_args.model_name_or_path.lower() or model_args.proper_scaling)
     attn_impl = "flash_attention_2"
     if use_custom_model:
-        logger.info("Detected llama model — using custom LlamaForCausalLM from modeling_llama.py")
+        logger.info("Detected llama model — using ScaledLlamaForCausalLM from modeling_llama_nov20.py")
 
     if training_args.from_pretrained:
         model_cls = ScaledLlamaForCausalLM if use_custom_model else AutoModelForCausalLM
@@ -710,8 +710,8 @@ def main():
         processing_class=tokenizer,
     )
 
-    # FSDP (used for the 3B pli-c runs: the fp32 master weights + AdamW state of a 3.6B model, ~72 GB
-    # with DDP's gradient buckets, do not fit one 80 GB H100). Accelerate's bf16 policy would also
+    # FSDP (used for the 3B runs on 80 GB GPUs: the fp32 master weights + AdamW state of a 3.6B model,
+    # ~72 GB with DDP's gradient buckets, do not fit one 80 GB card). Accelerate's bf16 policy would also
     # reduce-scatter gradients and hold buffers in bf16; keep bf16 compute (param_dtype) but reduce
     # gradients and keep buffers in fp32, which matches the DDP runs (fp32 grads, fp32 all-reduce) up
     # to summation order. Gradients accumulate in fp32 under no_sync (keep_low_precision_grads=False).

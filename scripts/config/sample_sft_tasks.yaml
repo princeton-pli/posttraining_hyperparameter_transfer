@@ -1,0 +1,119 @@
+# Stage 2 for the other four tasks: one SFT run each from the width-512 CompleteP pretrain of
+# sample_pretrain.yaml (see sample_sft_gsm8k.yaml for a full learning-rate sweep). Submit with:
+#   SWEEP_PARAMS_YAML=scripts/config/sample_sft_tasks.yaml ./scripts/submit_finetune.sh
+#
+# SFT learning-rate grids: NuminaMath 5e-4 / 1e-3 / 3e-3, KodCode 1e-4 / 3e-4 / 1e-3,
+# WikiSQL and instruction following 1e-4 / 5e-4 / 1e-3.
+# scripts/run_finetune.sh fills the remaining task defaults (columns, sequence lengths) from dataset_name.
+
+runs:
+  # NuminaMath-CoT (loaded from the Hub): problem -> solution, \boxed{} answer extraction.
+  - RUN_TAG: "sft_numina_512_depth8_completep_lr1e-3"
+    model_name_or_path: "outputs/pretrain_512_depth8_completep"
+    from_pretrained: "True"
+    proper_scaling: "True"
+    dataset_name: "AI-MO/NuminaMath-CoT"
+    train_tokenized_cache: "data/numina/train_tokenized"
+    max_steps: 5000
+    total_batch_size: 128
+    warmup_steps: 200
+    weight_decay: 0.01
+    eval_steps: 500
+    save_steps: 1000
+    learning_rate: "1e-3"
+    per_device_train_batch_size: 8
+    save_total_limit: 1
+    run_name_postfix: "numina_512_depth8_completep_lr1e-3"
+    project_name: "posttraining-finetune"
+    output_dir: "outputs/sft_numina_512_depth8_completep_lr1e-3"
+    SBATCH_ARGS: "--gres=gpu:2 --time=04:00:00"
+
+  # KodCode-Light-RL-10K (Hub), easy rows only; the generation eval runs each row's unit tests.
+  - RUN_TAG: "sft_kodcode_512_depth8_completep_lr3e-4"
+    model_name_or_path: "outputs/pretrain_512_depth8_completep"
+    tokenizer_name_or_path: "outputs/pretrain_512_depth8_completep"
+    from_pretrained: "True"
+    proper_scaling: "True"
+    task: "kodcode"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    train_tokenized_cache: "data/kodcode/train_tokenized"
+    seed: 42
+    eval_holdout_size: 500
+    max_seq_length: 1024
+    max_new_tokens: 512
+    max_steps: 400
+    per_device_eval_batch_size: 16
+    total_batch_size: 128
+    warmup_steps: 100
+    weight_decay: 0.01
+    eval_steps: 200
+    save_steps: 500
+    max_eval_samples: 250
+    learning_rate: "3e-4"
+    per_device_train_batch_size: 16
+    save_total_limit: 1
+    run_name_postfix: "kodcode_512_depth8_completep_lr3e-4"
+    project_name: "posttraining-finetune-kodcode"
+    output_dir: "outputs/sft_kodcode_512_depth8_completep_lr3e-4"
+    SBATCH_ARGS: "--gres=gpu:2 --time=01:30:00"
+
+  # WikiSQL (local splits: python scripts/prepare_wikisql.py --out_dir data/wikisql).
+  - RUN_TAG: "sft_wikisql_512_depth8_completep_lr5e-4"
+    model_name_or_path: "outputs/pretrain_512_depth8_completep"
+    tokenizer_name_or_path: "outputs/pretrain_512_depth8_completep"
+    from_pretrained: "True"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_tokenized"
+    eval_tokenized_cache: "data/wikisql/validation_tokenized"
+    seed: 42
+    max_seq_length: 512
+    max_new_tokens: 128
+    max_steps: 1000
+    per_device_eval_batch_size: 32
+    total_batch_size: 256
+    warmup_steps: 200
+    weight_decay: 0.01
+    eval_steps: 500
+    save_steps: 1000
+    max_eval_samples: 1000
+    learning_rate: "5e-4"
+    per_device_train_batch_size: 32
+    save_total_limit: 1
+    run_name_postfix: "wikisql_512_depth8_completep_lr5e-4"
+    project_name: "posttraining-finetune-wikisql"
+    output_dir: "outputs/sft_wikisql_512_depth8_completep_lr5e-4"
+    SBATCH_ARGS: "--cpus-per-gpu=8 --gres=gpu:4 --mem-per-gpu=60G --time=01:00:00"
+
+  # Instruction following (local data: python scripts/prepare_if_sft.py --out_dir data/if_sft).
+  - RUN_TAG: "sft_if_512_depth8_completep_lr5e-4"
+    model_name_or_path: "outputs/pretrain_512_depth8_completep"
+    tokenizer_name_or_path: "outputs/pretrain_512_depth8_completep"
+    from_pretrained: "True"
+    proper_scaling: "True"
+    task: "if"
+    dataset_name: "UniLu/IF_multi_constraints_upto5_SFT"
+    dataset_path: "data/if_sft/train"
+    train_tokenized_cache: "data/if_sft/train_tokenized"
+    seed: 42
+    eval_holdout_size: 500
+    max_seq_length: 1536
+    max_new_tokens: 1024
+    max_steps: 1000
+    per_device_eval_batch_size: 12
+    total_batch_size: 128
+    warmup_steps: 100
+    weight_decay: 0.01
+    eval_steps: 200
+    save_steps: 500
+    max_eval_samples: 250
+    learning_rate: "5e-4"
+    per_device_train_batch_size: 16
+    save_total_limit: 1
+    run_name_postfix: "if_512_depth8_completep_lr5e-4"
+    project_name: "posttraining-finetune-if"
+    output_dir: "outputs/sft_if_512_depth8_completep_lr5e-4"
+    SBATCH_ARGS: "--cpus-per-gpu=8 --gres=gpu:4 --mem-per-gpu=60G --time=01:15:00"

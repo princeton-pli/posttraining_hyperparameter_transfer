@@ -6,15 +6,13 @@
 #SBATCH --mem-per-gpu=80G
 #SBATCH --gres=gpu:1
 #SBATCH --time=10:00:00
-#SBATCH --account=pli
-#SBATCH --partition=pli-c
 #SBATCH --output=outputs/slurm/math-eval-%j.out
 #SBATCH --error=outputs/slurm/math-eval-%j.err
+# Cluster-specific options (--account, --partition, --qos) are not set here: pass them on the
+# sbatch command line. On compute nodes without internet access, export HF_HUB_OFFLINE=1
+# TRANSFORMERS_OFFLINE=1 before submitting.
 
-module load proxy/default
 set -eo pipefail
-export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
-export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
 
 # ============================================================================
 # PATHS AND SETUP
@@ -24,7 +22,7 @@ REPO_ROOT="${REPO_ROOT:-$(cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 cd "$REPO_ROOT"
 mkdir -p outputs/slurm
 
-PYTHON="${PYTHON:-$HOME/miniforge3/bin/python}"
+PYTHON="${PYTHON:-python}"
 
 # ============================================================================
 # CONFIGURATION

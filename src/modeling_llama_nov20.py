@@ -86,7 +86,7 @@ class ScaledLinear(nn.Module):
             self.init_std = float(init_std)
             self.linear = nn.Linear(self.fan_in, self.fan_out, bias=False)
             self.bias = nn.Parameter(torch.zeros(self.fan_out)) if bias else None
-        else: # ydong: this does not have an effect as ScaledLinear is now gated on proper_scaling
+        else:  # unused: ScaledLinear is only instantiated when proper_scaling is on
             if init_std is None:
                 init_std = sigma_base * self.width_scaling_factor
             self.init_std = float(init_std)

@@ -1,0 +1,89 @@
+# Stage 3: GRPO learning-rate sweep on GSM8k-Aug, width-512 CompleteP. Submit with:
+#   SWEEP_PARAMS_YAML=scripts/config/sample_grpo_gsm8k.yaml ./scripts/submit_grpo.sh
+#
+# Learning rates are powers of two; the sweeps cover 2^-15 .. 2^-9 at widths 512 / 1024 and
+# 2^-17 .. 2^-11 at width 2048 (three values shown here).
+# sft_candidates lists the SFT runs of sample_sft_gsm8k.yaml: at job start the finished run with the
+# lowest eval loss is selected (scripts/select_best_sft.py) and linked at model_name_or_path, which
+# must therefore be a path that does not exist yet. To start from a fixed checkpoint instead, drop
+# sft_candidates and set model_name_or_path to that run directory.
+# Standard parameterization: baseline SFT runs, proper_scaling "False", max_steps 5000.
+
+runs:
+  - RUN_TAG: "grpo_gsm8k_512_depth8_completep_lr2pow-14"
+    model_name_or_path: "outputs/sft_best_gsm8k_512_depth8_completep"
+    sft_candidates: "outputs/sft_gsm8k_512_depth8_completep_lr5e-4,outputs/sft_gsm8k_512_depth8_completep_lr1e-3,outputs/sft_gsm8k_512_depth8_completep_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "data/gsm8k-aug/train"
+    eval_dataset_path: "data/gsm8k-aug/test"
+    train_tokenized_cache: "data/gsm8k-aug/train_prepared_grpo"
+    eval_tokenized_cache: "data/gsm8k-aug/test_prepared_grpo"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    learning_rate: "0.00006103515625"   # 2^-14
+    max_steps: 3000
+    per_device_train_batch_size: 2
+    run_name_postfix: "gsm8k_512_depth8_completep_lr2pow-14"
+    project_name: "posttraining-grpo-gsm8k"
+    output_dir: "outputs/grpo_gsm8k_512_depth8_completep_lr2pow-14"
+    SBATCH_ARGS: "--gres=gpu:2 --time=12:00:00"
+
+  - RUN_TAG: "grpo_gsm8k_512_depth8_completep_lr2pow-13"
+    model_name_or_path: "outputs/sft_best_gsm8k_512_depth8_completep"
+    sft_candidates: "outputs/sft_gsm8k_512_depth8_completep_lr5e-4,outputs/sft_gsm8k_512_depth8_completep_lr1e-3,outputs/sft_gsm8k_512_depth8_completep_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "data/gsm8k-aug/train"
+    eval_dataset_path: "data/gsm8k-aug/test"
+    train_tokenized_cache: "data/gsm8k-aug/train_prepared_grpo"
+    eval_tokenized_cache: "data/gsm8k-aug/test_prepared_grpo"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    learning_rate: "0.0001220703125"   # 2^-13
+    max_steps: 3000
+    per_device_train_batch_size: 2
+    run_name_postfix: "gsm8k_512_depth8_completep_lr2pow-13"
+    project_name: "posttraining-grpo-gsm8k"
+    output_dir: "outputs/grpo_gsm8k_512_depth8_completep_lr2pow-13"
+    SBATCH_ARGS: "--gres=gpu:2 --time=12:00:00"
+
+  - RUN_TAG: "grpo_gsm8k_512_depth8_completep_lr2pow-12"
+    model_name_or_path: "outputs/sft_best_gsm8k_512_depth8_completep"
+    sft_candidates: "outputs/sft_gsm8k_512_depth8_completep_lr5e-4,outputs/sft_gsm8k_512_depth8_completep_lr1e-3,outputs/sft_gsm8k_512_depth8_completep_lr3e-3"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "data/gsm8k-aug/train"
+    eval_dataset_path: "data/gsm8k-aug/test"
+    train_tokenized_cache: "data/gsm8k-aug/train_prepared_grpo"
+    eval_tokenized_cache: "data/gsm8k-aug/test_prepared_grpo"
+    reward_mode: "gsm8k"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "gsm8k_qa"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 256
+    eval_steps: 400
+    save_steps: 500
+    learning_rate: "0.000244140625"   # 2^-12
+    max_steps: 3000
+    per_device_train_batch_size: 2
+    run_name_postfix: "gsm8k_512_depth8_completep_lr2pow-12"
+    project_name: "posttraining-grpo-gsm8k"
+    output_dir: "outputs/grpo_gsm8k_512_depth8_completep_lr2pow-12"
+    SBATCH_ARGS: "--gres=gpu:2 --time=12:00:00"

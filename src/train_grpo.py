@@ -14,7 +14,6 @@ from transformers import (
 )
 from trl import GRPOTrainer, GRPOConfig
 
-# from modeling_llama import ScaledLlamaForCausalLM
 from modeling_llama_nov20 import ScaledLlamaForCausalLM
 from components.arguments import TrainingArguments, GRPOArguments
 from components.graph_reward import make_graph_path_reward
@@ -1003,8 +1002,8 @@ def main():
         per_device_train_batch_size=training_args.per_device_train_batch_size,
         # NOTE: --per_device_eval_batch_size is parsed but deliberately NOT forwarded: every GRPO eval runs with the HF
         # default of 8 completions per device (one prompt x 8 generations). TRL also uses that value as the chunk
-        # size of the eval log-prob forward, and with 32 the 3B numina eval reserved 85-88 GB per GPU (local probe,
-        # 2026-11-12), more than an 80 GB H100 has. Forward it only together with a per-task memory check.
+        # size of the eval log-prob forward, and with 32 the 3B numina eval reserved 85-88 GB per GPU, more than
+        # an 80 GB card has. Forward it only together with a per-task memory check.
         gradient_accumulation_steps=training_args.gradient_accumulation_steps,
         learning_rate=training_args.learning_rate,
         warmup_steps=training_args.warmup_steps,

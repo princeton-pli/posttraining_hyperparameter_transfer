@@ -1,0 +1,87 @@
+# Stage 2: SFT learning-rate sweep on GSM8k-Aug from the width-512 CompleteP pretrain of
+# sample_pretrain.yaml. Submit with:
+#   SWEEP_PARAMS_YAML=scripts/config/sample_sft_gsm8k.yaml ./scripts/submit_finetune.sh
+#
+# Data: python scripts/prepare_gsm8k_aug.py --out_dir data/gsm8k-aug. steps_column=cot makes the
+# target "<cot> #### <answer>". The *_tokenized_cache directories are written on first use.
+# Standard parameterization: point model_name_or_path at outputs/pretrain_512_depth8_baseline and
+# set proper_scaling "False" (same learning-rate grid).
+
+runs:
+  - RUN_TAG: "sft_gsm8k_512_depth8_completep_lr5e-4"
+    model_name_or_path: "outputs/pretrain_512_depth8_completep"
+    from_pretrained: "True"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "data/gsm8k-aug/train"
+    eval_dataset_path: "data/gsm8k-aug/test"
+    train_tokenized_cache: "data/gsm8k-aug/train_tokenized"
+    eval_tokenized_cache: "data/gsm8k-aug/test_tokenized"
+    steps_column: "cot"
+    max_seq_length: 512
+    max_new_tokens: 256
+    max_steps: 3000
+    total_batch_size: 256
+    warmup_steps: 200
+    weight_decay: 0.01
+    eval_steps: 500
+    save_steps: 1000
+    learning_rate: "5e-4"
+    per_device_train_batch_size: 64
+    save_total_limit: 1
+    run_name_postfix: "gsm8k_512_depth8_completep_lr5e-4"
+    project_name: "posttraining-finetune"
+    output_dir: "outputs/sft_gsm8k_512_depth8_completep_lr5e-4"
+    SBATCH_ARGS: "--gres=gpu:2 --time=02:00:00"
+
+  - RUN_TAG: "sft_gsm8k_512_depth8_completep_lr1e-3"
+    model_name_or_path: "outputs/pretrain_512_depth8_completep"
+    from_pretrained: "True"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "data/gsm8k-aug/train"
+    eval_dataset_path: "data/gsm8k-aug/test"
+    train_tokenized_cache: "data/gsm8k-aug/train_tokenized"
+    eval_tokenized_cache: "data/gsm8k-aug/test_tokenized"
+    steps_column: "cot"
+    max_seq_length: 512
+    max_new_tokens: 256
+    max_steps: 3000
+    total_batch_size: 256
+    warmup_steps: 200
+    weight_decay: 0.01
+    eval_steps: 500
+    save_steps: 1000
+    learning_rate: "1e-3"
+    per_device_train_batch_size: 64
+    save_total_limit: 1
+    run_name_postfix: "gsm8k_512_depth8_completep_lr1e-3"
+    project_name: "posttraining-finetune"
+    output_dir: "outputs/sft_gsm8k_512_depth8_completep_lr1e-3"
+    SBATCH_ARGS: "--gres=gpu:2 --time=02:00:00"
+
+  - RUN_TAG: "sft_gsm8k_512_depth8_completep_lr3e-3"
+    model_name_or_path: "outputs/pretrain_512_depth8_completep"
+    from_pretrained: "True"
+    proper_scaling: "True"
+    dataset_name: "zen-E/GSM8k-Aug"
+    dataset_path: "data/gsm8k-aug/train"
+    eval_dataset_path: "data/gsm8k-aug/test"
+    train_tokenized_cache: "data/gsm8k-aug/train_tokenized"
+    eval_tokenized_cache: "data/gsm8k-aug/test_tokenized"
+    steps_column: "cot"
+    max_seq_length: 512
+    max_new_tokens: 256
+    max_steps: 3000
+    total_batch_size: 256
+    warmup_steps: 200
+    weight_decay: 0.01
+    eval_steps: 500
+    save_steps: 1000
+    learning_rate: "3e-3"
+    per_device_train_batch_size: 64
+    save_total_limit: 1
+    run_name_postfix: "gsm8k_512_depth8_completep_lr3e-3"
+    project_name: "posttraining-finetune"
+    output_dir: "outputs/sft_gsm8k_512_depth8_completep_lr3e-3"
+    SBATCH_ARGS: "--gres=gpu:2 --time=02:00:00"

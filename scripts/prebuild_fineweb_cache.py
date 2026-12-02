@@ -4,17 +4,17 @@
 pretrain.py (data_mode='text') loads `--train_tokenized_cache` with
 `load_from_disk` and trains fully offline. Tokenization, however, needs to
 download / read the raw dataset, so it is split out into this single-process
-step (mirroring scripts/prebuild_grpo_cache.py). The produced cache has exactly
-one `input_ids` column (one EOS-terminated row per document) — the same format
-pretrain._tokenize_text emits and that TextPackingCollator consumes.
+step. The produced cache has exactly one `input_ids` column (one EOS-terminated row
+per document) — the same format pretrain._tokenize_text emits and that
+TextPackingCollator consumes.
 
-Example (builds the default sample-10BT cache used by the fineweb sweep):
+Example (builds the sample-10BT cache the sample pretraining config points at):
 
     python scripts/prebuild_fineweb_cache.py \
         --dataset_name HuggingFaceFW/fineweb-edu \
         --dataset_config sample-10BT \
         --tokenizer meta-llama/Llama-3.2-1B \
-        --cache /scratch/gpfs/CSES/ydong/data/fineweb-edu-sample10BT-llama3.2-1B
+        --cache data/fineweb-edu-sample10BT-llama3.2-1B
 """
 from __future__ import annotations
 

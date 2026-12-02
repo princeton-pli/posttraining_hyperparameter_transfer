@@ -2,7 +2,7 @@
 # Submitter for math SFT finetuning sweeps.
 #
 # Usage:
-#   ./scripts/submit_finetune.sh                         # run sweep from config/sweep_params_finetune.yaml
+#   ./scripts/submit_finetune.sh                         # run sweep from scripts/config/sample_sft_gsm8k.yaml
 #   SWEEP=0 RUN_TAG=my_run ./scripts/submit_finetune.sh  # single run, no sweep
 #   LOCAL_RUN=1 ./scripts/submit_finetune.sh             # run locally (no sbatch)
 
@@ -19,7 +19,7 @@ SBATCH_ARGS_BASE="${SBATCH_ARGS_BASE:-${SBATCH_ARGS:-}}"
 RUN_NAME_BASE="${RUN_NAME_BASE:-finetune}"
 LOG_DIR="${LOG_DIR:-$REPO_ROOT/outputs/slurm}"
 TRAIN_SCRIPT="${TRAIN_SCRIPT:-$REPO_ROOT/scripts/run_finetune.sh}"
-SWEEP_PARAMS_YAML="${SWEEP_PARAMS_YAML:-$REPO_ROOT/scripts/config/sweep_params_finetune.yaml}"
+SWEEP_PARAMS_YAML="${SWEEP_PARAMS_YAML:-$REPO_ROOT/scripts/config/sample_sft_gsm8k.yaml}"
 
 _is_true() {
   case "${1:-}" in

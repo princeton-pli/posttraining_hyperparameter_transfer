@@ -6,19 +6,16 @@
 #SBATCH --mem-per-gpu=60G
 #SBATCH --gres=gpu:2
 #SBATCH --time=12:00:00
-#SBATCH --account=pli
-#SBATCH --partition=pli-c
 #SBATCH --output=outputs/slurm/grpo-%j.out
 #SBATCH --error=outputs/slurm/grpo-%j.err
+# Cluster-specific options (--account, --partition, --qos) are not set here: pass them on the
+# sbatch command line, or through SBATCH_ARGS when submitting with scripts/submit_grpo.sh.
 
-##SBATCH --qos=pli-cp
-
-module load proxy/default
 set -eo pipefail
-export WANDB_MODE="online"
-export HF_HUB_OFFLINE=1
-export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
-export LD_LIBRARY_PATH=/scratch/gpfs/CSES/ydong/miniforge3/lib:$LD_LIBRARY_PATH
+# W&B logging is on by default; set report_to=none to disable it. On compute nodes without
+# internet access, export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 WANDB_MODE=offline before submitting.
+export WANDB_MODE="${WANDB_MODE:-online}"
+
 # ============================================================================
 # PATHS AND SETUP
 # ============================================================================
@@ -26,13 +23,10 @@ export LD_LIBRARY_PATH=/scratch/gpfs/CSES/ydong/miniforge3/lib:$LD_LIBRARY_PATH
 REPO_ROOT="${REPO_ROOT:-$(cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 cd "$REPO_ROOT"
 
-# mkdir -p outputs/slurm
-
 num_gpus=${num_gpus:-$(nvidia-smi --query-gpu=name --format=csv,noheader | wc -l)}
 echo "[INFO] Number of GPUs: $num_gpus"
 
-# PYTHON="${PYTHON:-$HOME/miniforge3/envs/posttrain/bin/python}"
-PYTHON="${PYTHON:-$HOME/miniforge3/bin/python}"
+PYTHON="${PYTHON:-python}"
 master_port=${master_port:-$(${PYTHON} -c 'import socket; s=socket.socket(); s.bind(("", 0)); print(s.getsockname()[1]); s.close()')}
 
 # ============================================================================
@@ -206,6 +200,7 @@ run_name=${run_name:-"grpo_${model_slug}_lr${learning_rate}_ng${num_generations}
 output_dir=${output_dir:-"outputs/${run_name}"}
 output_file="${output_dir}/train.log"
 project_name=${project_name:-"posttraining-grpo"}
+report_to=${report_to:-"wandb"}
 
 mkdir -p "${output_dir}"
 
@@ -228,7 +223,8 @@ if [ -n "${sft_candidates}" ]; then
     exit 1
   fi
   mkdir -p "$(dirname "${model_name_or_path}")"
-  ln -sfn "${chosen}" "${model_name_or_path}"
+  # Absolute target: a relative one would be resolved against the link's own directory.
+  ln -sfn "$(realpath "${chosen}")" "${model_name_or_path}"
   echo "[INFO] Selected SFT checkpoint: ${chosen} -> ${model_name_or_path}"
 fi
 
@@ -333,7 +329,7 @@ ${PYTHON} -m torch.distributed.run \
     --save_total_limit ${save_total_limit} \
     --bf16 True \
     --gradient_checkpointing ${gradient_checkpointing} \
-    --report_to wandb \
+    --report_to ${report_to} \
     --remove_unused_columns False \
     --project_name ${project_name} \
     --seed ${seed} \

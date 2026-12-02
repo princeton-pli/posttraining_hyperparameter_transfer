@@ -1,0 +1,107 @@
+# Stage 3 for the other four tasks: one GRPO run each at learning rate 2^-13, starting from the SFT
+# runs of sample_sft_tasks.yaml (see sample_grpo_gsm8k.yaml for a learning-rate sweep with automatic
+# selection of the best SFT run). Submit with:
+#   SWEEP_PARAMS_YAML=scripts/config/sample_grpo_tasks.yaml ./scripts/submit_grpo.sh
+#
+# scripts/run_grpo.sh fills the remaining task defaults (columns, lengths) from dataset_name, and
+# reward_mode "auto" resolves to the task's reward. The *_tokenized_cache directories hold the
+# formatted prompts and are written on first use.
+
+runs:
+  # NuminaMath-CoT: reward 1 iff the \boxed{} answer matches.
+  - RUN_TAG: "grpo_numina_512_depth8_completep_lr2pow-13"
+    model_name_or_path: "outputs/sft_numina_512_depth8_completep_lr1e-3"
+    proper_scaling: "True"
+    dataset_name: "AI-MO/NuminaMath-CoT"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "qwen_math_boxed"
+    train_tokenized_cache: "data/numina/train_prepared_grpo"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    eval_steps: 100
+    save_steps: 250
+    logging_steps: 50
+    learning_rate: "0.0001220703125"   # 2^-13
+    max_steps: 500
+    per_device_train_batch_size: 2
+    run_name_postfix: "numina_512_depth8_completep_lr2pow-13"
+    project_name: "posttraining-grpo-math"
+    output_dir: "outputs/grpo_numina_512_depth8_completep_lr2pow-13"
+    SBATCH_ARGS: "--gres=gpu:2 --time=08:00:00"
+
+  # KodCode: reward 1 iff the generated code passes the row's unit tests.
+  # filter_prompt_length "False" keeps the eval holdout identical to the SFT stage's.
+  - RUN_TAG: "grpo_kodcode_512_depth8_completep_lr2pow-13"
+    model_name_or_path: "outputs/sft_kodcode_512_depth8_completep_lr3e-4"
+    proper_scaling: "True"
+    dataset_name: "KodCode/KodCode-Light-RL-10K"
+    reward_mode: "auto"
+    train_tokenized_cache: "data/kodcode/train_prepared_grpo"
+    seed: 42
+    num_generations: 8
+    total_batch_size: 128
+    filter_prompt_length: "False"
+    max_prompt_length: 1024
+    max_completion_length: 512
+    eval_holdout_size: 500
+    learning_rate: "0.0001220703125"   # 2^-13
+    max_steps: 1000
+    per_device_train_batch_size: 16
+    run_name_postfix: "kodcode_512_depth8_completep_lr2pow-13"
+    project_name: "posttraining-grpo-kodcode"
+    output_dir: "outputs/grpo_kodcode_512_depth8_completep_lr2pow-13"
+    SBATCH_ARGS: "--gres=gpu:2 --time=08:00:00"
+
+  # WikiSQL: reward 1 iff the normalized SQL string matches; evaluated on the full validation split.
+  - RUN_TAG: "grpo_wikisql_512_depth8_completep_lr2pow-13"
+    model_name_or_path: "outputs/sft_wikisql_512_depth8_completep_lr5e-4"
+    proper_scaling: "True"
+    task: "wikisql"
+    dataset_name: "Salesforce/wikisql"
+    dataset_path: "data/wikisql/train"
+    eval_dataset_path: "data/wikisql/validation"
+    train_tokenized_cache: "data/wikisql/train_prepared_grpo"
+    eval_tokenized_cache: "data/wikisql/validation_prepared_grpo"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 256
+    max_completion_length: 128
+    eval_steps: 400
+    save_steps: 500
+    learning_rate: "0.0001220703125"   # 2^-13
+    max_steps: 3000
+    per_device_train_batch_size: 8
+    save_total_limit: 1
+    save_only_model: "True"
+    run_name_postfix: "wikisql_512_depth8_completep_lr2pow-13"
+    project_name: "posttraining-grpo-wikisql"
+    output_dir: "outputs/grpo_wikisql_512_depth8_completep_lr2pow-13"
+    SBATCH_ARGS: "--cpus-per-gpu=8 --gres=gpu:4 --mem-per-gpu=60G --time=04:00:00"
+
+  # Instruction following: reward = fraction of the prompt's verifiable constraints satisfied.
+  - RUN_TAG: "grpo_if_512_depth8_completep_lr2pow-13"
+    model_name_or_path: "outputs/sft_if_512_depth8_completep_lr5e-4"
+    proper_scaling: "True"
+    dataset_name: "allenai/IF_multi_constraints_upto5"
+    reward_mode: "auto"
+    prompt_template_path: "scripts/config/prompt_templates.json"
+    prompt_template_key: "if_response"
+    train_tokenized_cache: "data/if_rl/train_prepared_grpo"
+    num_generations: 8
+    total_batch_size: 128
+    max_prompt_length: 512
+    max_completion_length: 1024
+    eval_holdout_size: 500
+    learning_rate: "0.0001220703125"   # 2^-13
+    max_steps: 1000
+    per_device_train_batch_size: 16
+    save_total_limit: 1
+    save_only_model: "True"
+    run_name_postfix: "if_512_depth8_completep_lr2pow-13"
+    project_name: "posttraining-grpo-if"
+    output_dir: "outputs/grpo_if_512_depth8_completep_lr2pow-13"
+    SBATCH_ARGS: "--cpus-per-gpu=8 --gres=gpu:4 --mem-per-gpu=60G --time=05:00:00"

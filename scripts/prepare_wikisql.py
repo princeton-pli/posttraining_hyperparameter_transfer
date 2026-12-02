@@ -11,7 +11,7 @@ Produces data/wikisql/{train,validation,test} (56355 / 8421 / 15878 examples),
 consumable via dataset_path / eval_dataset_path in run_finetune.sh and
 run_eval_math.sh (see the wikisql defaults there).
 
-Run on a node with internet access (e.g. login node), or pass --data_tarball
+Run on a machine with internet access, or pass --data_tarball
 pointing at a pre-downloaded data.tar.bz2.
 """
 

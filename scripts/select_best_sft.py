@@ -1,13 +1,10 @@
 #!/usr/bin/env python
 """Pick the best *finished* SFT run among candidate run directories.
 
-Rule: lowest final eval_loss (eval_results.json).  Verified 2026-11-06 against the
-twelve 3-LR SFT sweeps at widths 512/1024 (gsm8k, numina, kodcode x CompleteP,
-baseline): this picks exactly the run every existing GRPO sweep started from, and
-so does the late-generation-accuracy rule of scripts/launch_numina_grpo.py (12/12
-each).  eval_loss is used because it needs no checkpoint trainer_state.json; the
-late generation accuracy (mean of the last two `eval/generation_accuracy` entries
-in the longest trainer_state.json) is recorded alongside for reference.
+Rule: lowest final eval_loss (eval_results.json).  eval_loss is used because it
+needs no checkpoint trainer_state.json; the late generation accuracy (mean of the
+last two `eval/generation_accuracy` entries in the longest trainer_state.json) is
+recorded alongside for reference.
 
 A candidate is eligible only when it finished: eval_results.json and the final
 model weights exist in the run dir root.  Weights are either one file or, for
@@ -15,7 +12,7 @@ models above the 5 GB shard size (the 3B runs), an index plus every shard it lis
 
 CLI prints the chosen run dir on stdout (nothing on failure, exit 1) and a table
 on stderr; --out writes the full scoring as JSON.  Used by scripts/run_grpo.sh
-when `sft_candidates` is set, and by scripts/launch_mlp4_chain.py.
+when `sft_candidates` is set.
 """
 
 import argparse

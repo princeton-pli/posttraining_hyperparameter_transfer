@@ -2,7 +2,7 @@
 # Submitter for causal LM pretraining sweeps.
 #
 # Usage:
-#   ./scripts/submit_pretrain.sh                         # run sweep from config/sweep_params_pretrain.yaml
+#   ./scripts/submit_pretrain.sh                         # run sweep from scripts/config/sample_pretrain.yaml
 #   SWEEP=0 RUN_TAG=my_run ./scripts/submit_pretrain.sh  # single run, no sweep
 #   LOCAL_RUN=1 ./scripts/submit_pretrain.sh             # run locally (no sbatch)
 
@@ -19,7 +19,7 @@ SBATCH_ARGS_BASE="${SBATCH_ARGS_BASE:-${SBATCH_ARGS:-}}"
 RUN_NAME_BASE="${RUN_NAME_BASE:-pretrain}"
 LOG_DIR="${LOG_DIR:-$REPO_ROOT/outputs/slurm}"
 TRAIN_SCRIPT="${TRAIN_SCRIPT:-$REPO_ROOT/scripts/run_pretrain.sh}"
-SWEEP_PARAMS_YAML="${SWEEP_PARAMS_YAML:-$REPO_ROOT/scripts/config/sweep_params_pretrain.yaml}"
+SWEEP_PARAMS_YAML="${SWEEP_PARAMS_YAML:-$REPO_ROOT/scripts/config/sample_pretrain.yaml}"
 
 _is_true() {
   case "${1:-}" in
