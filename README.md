@@ -1,9 +1,8 @@
-# Scaling LM Post-training
+# Hyperparameter Transfer For Reinforcement Learning Post-Training
 
 Code for studying how hyperparameters transfer across model size through the whole language-model
 pipeline: **pretraining → supervised fine-tuning (SFT) → reinforcement learning (GRPO)**.
-Every stage runs under either the standard parameterization or
-[CompleteP](https://arxiv.org/abs/2505.01618), and the chosen parameterization is kept from
+Every stage runs under either the standard parameterization or scaled parameterization, and the chosen parameterization is kept from
 pretraining through RL.
 
 ## Layout
