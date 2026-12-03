@@ -22,14 +22,20 @@ Tasks: by default every task that has 3B runs to draw; with --seed-style band al
 whether or not it has 3B results yet (its 3B curve appears once those runs exist). The colour of a width is fixed
 over the four sizes, so it is the same in every figure of the set.
 
-Instruction following (task `if`) is the exception to "mlp4_10B width sweep": that chain never ran the task, so its
-512 / 1024 / 2048 curves are the 1000-step sweeps of the EARLIER chain (September 2026, before the MLP fix: MLP width
-8192 at every hidden size, per-width pretraining budgets, Scaled 2048 from the eta0 = 1e-3 pretrain; run names from the
-registry of plot_grpo_task_lr_transfer.py), drawn next to the 3B runs of the new chain at the user's request. Every
-finished run of those sweeps is drawn, on its own grid: powers of two plus the decade grid 1e-5 / 5e-5 / 1e-4 / 5e-4 at
-512 and 1024, so 2^-11 and 5e-4 are two separate runs 0.03 octaves apart. --if-grid pow2 keeps only the powers of two;
---if-drop-blanked leaves out the two collapsed Scaled 2^-11 runs (512, 1024) that are blank in the September figure
-table results/grpo_all_tasks/results_wide.csv. The `source` column of curve_points.csv says which chain a curve is from.
+Instruction following (task `if`) is drawn like every other task since its width sweeps ran on the mlp4_10B chain
+(November 2026, seeds 42 and 1). --if-earlier-chain redraws the stop-gap figure made before those runs existed, written
+to if_baseline_vs_scaled_earlier_chain*: the 512 / 1024 / 2048 curves are then the 1000-step sweeps of the EARLIER chain
+(September 2026, before the MLP fix: MLP width 8192 at every hidden size, per-width pretraining budgets, Scaled 2048
+from the eta0 = 1e-3 pretrain; run names from the registry of plot_grpo_task_lr_transfer.py), next to the 3B runs of
+the new chain. Every finished run of those sweeps is drawn, on its own grid: powers of two plus the decade grid 1e-5 /
+5e-5 / 1e-4 / 5e-4 at 512 and 1024, so 2^-11 and 5e-4 are two separate runs 0.03 octaves apart. --if-grid pow2 keeps
+only the powers of two; --if-drop-blanked leaves out the two collapsed Scaled 2^-11 runs (512, 1024) that are blank in
+the September figure table results/grpo_all_tasks/results_wide.csv. The `source` column of curve_points.csv says which
+chain a curve is from; the earlier-chain variant is not written to it.
+
+Excluded runs: EXCLUDED_RUNS lists single runs the user has ruled out as outliers. They are left out of this figure and
+of everything else built on this collector (regret scatters, regret tables); --keep-excluded puts them back. The
+learning rate of an excluded run is then the mean over its remaining seeds.
 
 Writes results/grpo_mlp4_10B_with_3b_lr_transfer/<task>_baseline_vs_scaled[_band][_with_running].{png,pdf,svg} and
 curve_points.csv (the plotted points with the seed SD, minimum and maximum).
@@ -37,7 +43,8 @@ curve_points.csv (the plotted points with the seed SD, minimum and maximum).
 Usage:
     python src/plot_grpo_mlp4_with_3b_lr_transfer.py [--task gsm8k ...] [--metric late|final|best] [--seeds all|42|42,1]
                                                      [--seed-style lines|band] [--include-running]
-                                                     [--if-grid all|pow2] [--if-drop-blanked]
+                                                     [--if-earlier-chain [--if-grid all|pow2] [--if-drop-blanked]]
+                                                     [--keep-excluded]
 """
 
 import argparse
@@ -69,12 +76,17 @@ ALL_WIDTHS = (512, 1024, 2048, WIDTH_3B)   # fixes each width's colour, also in 
 WIDTH_LABEL = {WIDTH_3B: "3072 (3B)"}
 STATUS_RANK = ["done", "stopped", "running"]   # a learning rate is drawn from the best-ranked status any of its seeds has
 KEYS = ["task", "hidden_size", "parameterization", "seed", "grpo_lr", "log2_lr", "status", "n_eval_prompts", "source"]
-# Instruction following: the width curves come from the earlier chain (see the module docstring).
+# Instruction following under --if-earlier-chain: the width curves come from the earlier chain (see the module docstring).
 IF_TASK = "if"
 IF_SERIES = "1000 steps"   # the series of the earlier registry with the 3B runs' step budget
 # Blank in the September figure table (results/grpo_all_tasks/results_wide.csv): both runs collapsed while their 5e-4
 # neighbours, 0.03 octaves away, did not. Drawn by default; --if-drop-blanked reproduces that table.
 IF_BLANKED = {("completep", 512, "0.00048828125"), ("completep", 1024, "0.00048828125")}
+# Runs left out of every figure and table built on collect(), keyed by (task, parameterization, width, seed, log2 lr).
+EXCLUDED_RUNS = {
+    (IF_TASK, "completep", WIDTH_3B, 1, -13): "collapsed (late reward 0.204, every completion truncated) while seed 42 "
+                                              "reached 0.742; discarded as an outlier at the user's request, 2026-11-30",
+}
 BAND_ALPHA = 0.22
 # Points from runs that are still training look like finished points in this figure (same filled marker, no key entry).
 POINT_MARKERS = {"done": MARKERS["done"], "stopped": MARKERS["stopped"], "running": MARKERS["done"]}
@@ -112,24 +124,36 @@ def collect_earlier_if(grid="all", drop_blanked=False):
     return pd.DataFrame(rows)
 
 
-def collect(seeds, include_running, with_if=False, if_grid="all", if_drop_blanked=False):
-    """Width-sweep and 3B runs in one frame. Instruction following is left out unless `with_if`: its width curves are
-    from the earlier chain, which the regret table built on this collector is not meant to mix in (the regret scatter
-    asks for it and keeps its rows in a separate csv)."""
+def excluded_mask(df):
+    keys = zip(df["task"], df["parameterization"], df["hidden_size"], df["seed"], df["log2_lr"])
+    return pd.Series([key in EXCLUDED_RUNS for key in keys], index=df.index, dtype=bool)
+
+
+def excluded_note(tasks):
+    """One line per excluded run of the given tasks, for the report and the table files."""
+    return [f"Excluded run: {TASKS[task]['title']}, {dict(PANELS)[arm]}, width {WIDTH_LABEL.get(width, width)}, seed {seed}, "
+            f"lr 2^{exp}: {reason}." for (task, arm, width, seed, exp), reason in EXCLUDED_RUNS.items() if task in tasks]
+
+
+def collect(seeds, include_running, if_earlier_chain=False, if_grid="all", if_drop_blanked=False, keep_excluded=False):
+    """Width-sweep and 3B runs in one frame. `if_earlier_chain` swaps the instruction-following width runs of the
+    mlp4_10B chain for the earlier chain's (the stop-gap figure; `if_grid` / `if_drop_blanked` select among them).
+    The runs of EXCLUDED_RUNS are dropped unless `keep_excluded`."""
     widths = collect_widths(include_running=False, seeds=seeds).assign(status="done", source="mlp4_10B")
     big = collect_3b().assign(source="mlp4_10B_pli")
     shown = ["done", "stopped"] + (["running"] if include_running else [])
     big = big[big["status"].isin(shown) & big["late_eval_reward"].notna()]
     frames = [widths, big]
-    if with_if:
+    if if_earlier_chain:
+        frames[0] = widths[widths["task"] != IF_TASK]
         earlier = collect_earlier_if(if_grid, if_drop_blanked).assign(source="pre_mlp_fix")
         frames.append(earlier[(earlier["status"] == "done") & earlier["late_eval_reward"].notna()])
-    else:
-        big = frames[1] = big[big["task"] != IF_TASK]
     columns = KEYS + list(METRIC_COLUMN.values())
     df = pd.concat([f[columns] for f in frames], ignore_index=True)
     if seeds != "all":
         df = df[(df["source"] == "mlp4_10B") | df["seed"].isin(seeds)]   # collect_widths has already applied the filter
+    if not keep_excluded:
+        df = df[~excluded_mask(df)]
     return df.reset_index(drop=True)
 
 
@@ -254,15 +278,22 @@ def main():
                         help="show the individual seeds as thin lines (default) or as a +-1 SD band around the mean")
     parser.add_argument("--include-running", action="store_true",
                         help="also use 3B runs that are still training, at their latest evals (drawn like finished points)")
+    parser.add_argument("--if-earlier-chain", action="store_true",
+                        help="instruction following: take the 512 / 1024 / 2048 curves from the earlier chain (before the MLP "
+                             "fix) instead of the mlp4_10B chain; writes if_baseline_vs_scaled_earlier_chain*")
     parser.add_argument("--if-grid", choices=["all", "pow2"], default="all",
-                        help="instruction following, earlier-chain widths: every finished run (default) or powers of two only")
+                        help="with --if-earlier-chain: every finished run (default) or powers of two only")
     parser.add_argument("--if-drop-blanked", action="store_true",
-                        help="instruction following: leave out the two collapsed Scaled 2^-11 runs (512, 1024) that are blank "
-                             "in the September figure table")
+                        help="with --if-earlier-chain: leave out the two collapsed Scaled 2^-11 runs (512, 1024) that are "
+                             "blank in the September figure table")
+    parser.add_argument("--keep-excluded", action="store_true", help="also use the runs listed in EXCLUDED_RUNS")
     args = parser.parse_args()
+    if (args.if_grid != "all" or args.if_drop_blanked) and not args.if_earlier_chain:
+        parser.error("--if-grid / --if-drop-blanked select among the earlier chain's runs: add --if-earlier-chain")
 
     seeds = "all" if args.seeds == "all" else [int(x) for x in args.seeds.split(",")]
-    df = collect(seeds, args.include_running, with_if=True, if_grid=args.if_grid, if_drop_blanked=args.if_drop_blanked)
+    df = collect(seeds, args.include_running, if_earlier_chain=args.if_earlier_chain, if_grid=args.if_grid,
+                 if_drop_blanked=args.if_drop_blanked, keep_excluded=args.keep_excluded)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     selected = set(df[df["hidden_size"] == WIDTH_3B]["task"])
     if args.seed_style == "band":
@@ -275,12 +306,17 @@ def main():
             continue
         stem = (f"{name}_baseline_vs_scaled" + ("" if args.metric == "late" else f"_{args.metric}")
                 + ("_band" if args.seed_style == "band" else "") + ("_with_running" if args.include_running else ""))
-        if name == IF_TASK:
-            stem += ("_pow2" if args.if_grid == "pow2" else "") + ("_blanked_dropped" if args.if_drop_blanked else "")
+        earlier = name == IF_TASK and args.if_earlier_chain
+        if earlier:
+            stem += ("_earlier_chain" + ("_pow2" if args.if_grid == "pow2" else "")
+                     + ("_blanked_dropped" if args.if_drop_blanked else ""))
         with plt.rc_context(PAPER_STYLE):
             curves = plot_task(name, points, args.metric, stem, args.seed_style)
         report(name, curves, args.metric)
-        all_curves.append(curves)
+        if not args.keep_excluded:
+            print("".join(f"  {line}\n" for line in excluded_note([name])), end="")
+        if not earlier:   # curve_points.csv holds the mlp4_10B chain only
+            all_curves.append(curves)
     if all_curves:
         out, path = pd.concat(all_curves, ignore_index=True), OUT_DIR / "curve_points.csv"
         if args.task and path.exists():   # a --task run replaces its own tasks' rows and keeps the other tasks'

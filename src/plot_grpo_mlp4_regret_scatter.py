@@ -26,12 +26,13 @@ writes to results/grpo_mlp4_10B_with_3b_lr_transfer/ instead (suffix _with_runni
 while its sweeps are incomplete the regret of that row only covers the learning rates run so far.
 A 3B learning rate is taken from its finished seeds; where none has finished, from the runs still
 training (--include-running), as in plot_grpo_mlp4_with_3b_lr_transfer.py.
-Instruction following (--with-3b only): no width sweep ran it on the mlp4_10B checkpoints, so its 512 / 1024 / 2048
-points are the earlier chain's runs (before the MLP-width fix), next to the 3B runs of the new chain, as in
-plot_grpo_mlp4_with_3b_lr_transfer.py. That chain also ran a decade grid (1e-5, 5e-5, 1e-4, 5e-4) at 512 and 1024:
-every rate run at both widths is a point (--if-grid pow2 keeps the powers of two only; --if-drop-blanked drops the two
-runs left blank in the September figure table). Its regret rows go to width_transfer_regret_if*.csv, so
-width_transfer_regret.csv holds the mlp4_10B chain only.
+Instruction following is a task like the others (its width sweeps ran on the mlp4_10B chain in November 2026).
+--if-earlier-chain (--with-3b only) redraws the stop-gap figure made before those runs existed, as
+if_regret_diagonal_scatter_earlier_chain*: its 512 / 1024 / 2048 points are then the earlier chain's runs (before the
+MLP-width fix), next to the 3B runs of the new chain, as in plot_grpo_mlp4_with_3b_lr_transfer.py. That chain also ran
+a decade grid (1e-5, 5e-5, 1e-4, 5e-4) at 512 and 1024: every rate run at both widths is a point (--if-grid pow2 keeps
+the powers of two only; --if-drop-blanked drops the two runs left blank in the September figure table). Its regret rows
+go to width_transfer_regret_if_earlier_chain*.csv, so width_transfer_regret.csv holds the mlp4_10B chain only.
 --zoom writes <task>_regret_diagonal_scatter_zoom.* instead: the axes cover only the pairs that
 are healthy at both widths (both rewards at least half of the task's best), for tasks such as
 WikiSQL whose healthy rewards sit in a narrow band far from zero.
@@ -39,7 +40,7 @@ WikiSQL whose healthy rewards sit in a narrow band far from zero.
 Usage:
     python src/plot_grpo_mlp4_regret_scatter.py [--task gsm8k ...] [--metric late|final|best]
                                                 [--seeds all|42|1,2] [--include-running] [--zoom] [--with-3b]
-                                                [--if-grid all|pow2] [--if-drop-blanked]
+                                                [--if-earlier-chain [--if-grid all|pow2] [--if-drop-blanked]]
 """
 
 import argparse
@@ -60,7 +61,7 @@ from plot_grpo_mlp4_lr_transfer import METRIC_COLUMN, METRIC_LABEL, OUT_DIR, TAS
 
 WIDTHS = (512, 1024, 2048)                       # the depth-8 width sweep; the 3B (3072 x 28) runs are a different family
 WIDTH_3B = 3072                                  # added as one more target row by --with-3b
-IF_TASK = "if"                                   # instruction following: widths from the earlier chain, see the docstring
+IF_TASK = "if"                                   # instruction following: --if-earlier-chain swaps its width runs, see the docstring
 PANELS = [("baseline", "SP"), ("completep", "Scaled")]
 LR_NORM = Normalize(-17, -9)                     # log2 of the GRPO learning rate, the range of every sweep
 CMAP = plt.get_cmap("viridis")
@@ -278,17 +279,20 @@ def report(name, rows, points, metric):
               f"{row['n_shared_lrs']} shared lrs{spread})")
 
 
-def load_points(seeds, include_running, with_3b, with_if=False, if_grid="all", if_drop_blanked=False):
+def load_points(seeds, include_running, with_3b, if_earlier_chain=False, if_grid="all", if_drop_blanked=False,
+                keep_excluded=False):
     """The runs behind the figures: (runs, widths, output directory, file-name suffix, tasks). `with_3b` adds the 3B
-    runs as a further width and switches to the combined output directory. `with_if` (needs `with_3b`) adds
-    instruction following, whose widths are the earlier chain's runs; `if_grid` / `if_drop_blanked` select them as in
-    plot_grpo_mlp4_with_3b_lr_transfer.py."""
+    runs as a further width and switches to the combined output directory. `if_earlier_chain` (needs `with_3b`) takes
+    the instruction-following width runs from the earlier chain; `if_grid` / `if_drop_blanked` select among them as in
+    plot_grpo_mlp4_with_3b_lr_transfer.py. With `with_3b`, the runs that module lists in EXCLUDED_RUNS (outliers the
+    user discarded) are left out unless `keep_excluded`."""
     widths, out_dir, suffix = WIDTHS, OUT_DIR, ""
     if with_3b:
         import plot_grpo_mlp4_with_3b_lr_transfer as with_3b_runs   # imported here: the width-only figure does not need the 3B readers
         widths, out_dir = WIDTHS + (WIDTH_3B,), with_3b_runs.OUT_DIR
         suffix = "_with_running" if include_running else ""
-        df = with_3b_runs.collect(seeds, include_running, with_if=with_if, if_grid=if_grid, if_drop_blanked=if_drop_blanked)
+        df = with_3b_runs.collect(seeds, include_running, if_earlier_chain=if_earlier_chain, if_grid=if_grid,
+                                  if_drop_blanked=if_drop_blanked, keep_excluded=keep_excluded)
         # exact log2: the collector rounds it, which would merge a decade-grid rate with its nearest power of two
         df = df.assign(log2_lr=[exponent(math.log2(lr)) for lr in df["grpo_lr"]])
         # per (task, arm, width, lr): the runs of the best-ranked status present (finished before stopped before running)
@@ -314,29 +318,42 @@ def main():
                         help="zoom the axes to the pairs healthy at both widths; writes *_zoom.* and leaves the csv alone")
     parser.add_argument("--with-3b", action="store_true",
                         help="add the row 512 vs 3072 (3B); writes to results/grpo_mlp4_10B_with_3b_lr_transfer/")
+    parser.add_argument("--if-earlier-chain", action="store_true",
+                        help="instruction following (needs --with-3b): 512 / 1024 / 2048 from the earlier chain (before the "
+                             "MLP fix) instead of the mlp4_10B chain; writes if_regret_diagonal_scatter_earlier_chain*")
     parser.add_argument("--if-grid", choices=["all", "pow2"], default="all",
-                        help="instruction following, earlier-chain widths: every finished run (default) or powers of two only")
+                        help="with --if-earlier-chain: every finished run (default) or powers of two only")
     parser.add_argument("--if-drop-blanked", action="store_true",
-                        help="instruction following: drop the two runs left blank in the September figure table")
+                        help="with --if-earlier-chain: drop the two runs left blank in the September figure table")
+    parser.add_argument("--keep-excluded", action="store_true",
+                        help="--with-3b: also use the runs plot_grpo_mlp4_with_3b_lr_transfer.py lists in EXCLUDED_RUNS")
     args = parser.parse_args()
+    if args.if_earlier_chain and not args.with_3b:
+        parser.error("--if-earlier-chain needs --with-3b")
+    if (args.if_grid != "all" or args.if_drop_blanked) and not args.if_earlier_chain:
+        parser.error("--if-grid / --if-drop-blanked select among the earlier chain's runs: add --if-earlier-chain")
 
     seeds = "all" if args.seeds == "all" else [int(x) for x in args.seeds.split(",")]
-    df, widths, out_dir, suffix, tasks = load_points(seeds, args.include_running, args.with_3b, with_if=args.with_3b,
-                                                     if_grid=args.if_grid, if_drop_blanked=args.if_drop_blanked)
-    if_variant = ("_pow2" if args.if_grid == "pow2" else "") + ("_blanked_dropped" if args.if_drop_blanked else "")
+    df, widths, out_dir, suffix, tasks = load_points(seeds, args.include_running, args.with_3b,
+                                                     if_earlier_chain=args.if_earlier_chain, if_grid=args.if_grid,
+                                                     if_drop_blanked=args.if_drop_blanked, keep_excluded=args.keep_excluded)
+    if_variant = ""   # file-name tag of the earlier-chain instruction-following variant
+    if args.if_earlier_chain:
+        if_variant = ("_earlier_chain" + ("_pow2" if args.if_grid == "pow2" else "")
+                      + ("_blanked_dropped" if args.if_drop_blanked else ""))
     column = METRIC_COLUMN[args.metric]
-    tables = {}   # csv tag -> rows; instruction following (earlier-chain widths) is kept out of the mlp4_10B table
+    tables = {}   # csv tag -> rows; the earlier-chain instruction-following variant is kept out of the mlp4_10B table
     for name in args.task or tasks:
         points = df[df["task"] == name]
         if points.empty:
-            print(f"{name}: no runs" + (" (instruction following needs --with-3b)" if name == IF_TASK and not args.with_3b else ""))
+            print(f"{name}: no runs")
             continue
         variant = if_variant if name == IF_TASK else ""
         with plt.rc_context(STYLE):
             plot_task(name, points, args.metric, args.zoom, widths, out_dir, variant + suffix)
         rows = regret_rows(name, points, column, widths)
         report(name, rows, points, args.metric)
-        tables.setdefault("_if" + variant if name == IF_TASK else "", []).extend(rows)
+        tables.setdefault("_if" + variant if variant else "", []).extend(rows)
     for tag, rows in tables.items():
         if rows and not args.zoom:
             table = out_dir / ("width_transfer_regret" + tag + ("" if args.metric == "late" else f"_{args.metric}") + suffix + ".csv")

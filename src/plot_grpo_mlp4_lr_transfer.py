@@ -12,6 +12,12 @@ Data: the GRPO run directories
     outputs/grpo_sft_best_mlp4_10B_<task>_<width>_<arm>_lr<lr>_ng8_*
 (trainer_state.json at the top level or in the newest checkpoint).  Only
 finished runs (train_results.json present) are drawn unless --include-running.
+Those runs start from the SFT run picked per width (lowest eval loss).  Where an
+arm was rerun from one pinned SFT rate, directories
+    outputs/grpo_sft_best_mlp4_10B_sft<rate>_<task>_<width>_<arm>_lr<lr>_ng8_*
+(WikiSQL Scaled at 1024 / 2048 from the 1e-3 SFT run, the width-512 optimum), the
+pinned runs replace the picked ones of that task, arm and width: see
+prefer_pinned_sft.  The `sft_chain` column of run_metrics.csv says which is which.
 Writes results/grpo_mlp4_10B_lr_transfer/run_metrics.csv (one row per run),
 results_wide.csv (the plot_grpo_wide_lr_transfer.py input format) and
 <task>_baseline_vs_scaled.{png,pdf,svg}.
@@ -45,8 +51,9 @@ from plot_grpo_wide_lr_transfer import PAPER_STYLE
 REPO_ROOT = Path(__file__).resolve().parents[1]
 OUTPUTS = REPO_ROOT / "outputs"
 OUT_DIR = REPO_ROOT / "results/grpo_mlp4_10B_lr_transfer"
-RUN_RE = re.compile(r"grpo_sft_best_mlp4_10B_(?P<task>gsm8k|numina|kodcode|wikisql)_(?P<width>\d+)_(?P<arm>[a-z]+)_lr(?P<lr>[0-9.e-]+)_ng8_")
-SEED_RE = re.compile(r"_mlp4_10B_s(?P<seed>\d+)_lr")   # seed replicates (launch_mlp4_chain.py --profile width_sweep_seeds)
+RUN_RE = re.compile(r"grpo_sft_best_mlp4_10B_(?:(?P<sft>sft[0-9.e-]+)_)?(?P<task>gsm8k|numina|kodcode|wikisql|if)_(?P<width>\d+)"
+                    r"_(?P<arm>[a-z]+)_lr(?P<lr>[0-9.e-]+)_ng8_")
+SEED_RE = re.compile(r"_mlp4_10B(?:_sft[0-9.e-]+)?_s(?P<seed>\d+)_lr")   # seed replicates (launcher profiles *_seeds / *_seed1)
 CHAIN_SEED = 42                                       # the chain's own runs use run_grpo.sh's default seed
 # Clip-coefficient sweep runs (launch_mlp4_chain.py --profile width_sweep_clip) share the LR sweep's name prefix but run
 # mu > 1 at one lr per width: they are not LR-sweep points and are skipped here.
@@ -57,7 +64,6 @@ TASKS = {
     "numina": {"title": "NuminaMath-CoT", "legend_loc": "upper right"},
     "kodcode": {"title": "KodCode", "legend_loc": "lower left"},
     "wikisql": {"title": "WikiSQL", "legend_loc": "lower left"},
-    # no mlp4_10B width runs: only the 3B model ran this task on the new chain (see plot_grpo_mlp4_with_3b_lr_transfer.py)
     "if": {"title": "Instruction following", "legend_loc": "lower left"},
 }
 METRIC_COLUMN = {"late": "late_eval_reward", "final": "final_eval_reward", "best": "best_eval_reward"}
@@ -82,6 +88,7 @@ def load_run(run_dir):
     row = {"task": m["task"], "hidden_size": int(m["width"]), "parameterization": m["arm"],
            "seed": int(sm["seed"]) if sm else CHAIN_SEED,
            "grpo_lr": float(m["lr"]), "log2_lr": round(math.log2(float(m["lr"]))),
+           "sft_chain": m["sft"] or "",   # "" = the SFT run picked per width, "sft1e-3" = pinned to that SFT rate
            "complete": (run_dir / "train_results.json").exists(), "run_dir": run_dir.name}
     state_path = find_trainer_state(run_dir)
     if state_path is None:
@@ -102,12 +109,22 @@ def load_run(run_dir):
     return row
 
 
+def prefer_pinned_sft(df):
+    """Where a task, arm and width has runs started from one pinned SFT rate, keep those and drop the runs started
+    from the per-width SFT pick. The Scaled arm reuses the width-512 SFT optimum at every width; WikiSQL's pick at
+    1024 / 2048 was another rate (5e-4), so those widths were rerun from the 1e-3 SFT run with both seeds."""
+    pinned = df["sft_chain"] != ""
+    has_pinned = pinned.groupby([df[c] for c in ("task", "parameterization", "hidden_size")]).transform("any")
+    return df[pinned | ~has_pinned]
+
+
 def collect(include_running, seeds):
     rows = [load_run(Path(p)) for p in sorted(glob.glob(str(OUTPUTS / "grpo_sft_best_mlp4_10B_*")))]
     rows = [r for r in rows if r is not None and "late_eval_reward" in r]
     df = pd.DataFrame(rows).sort_values(["task", "parameterization", "hidden_size", "seed", "grpo_lr"])
     if not include_running:
         df = df[df["complete"]]
+    df = prefer_pinned_sft(df)
     if seeds != "all":
         df = df[df["seed"].isin(seeds)]
     return df.reset_index(drop=True)
