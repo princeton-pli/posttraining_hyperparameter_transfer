@@ -1,5 +1,8 @@
 # Hyperparameter Transfer For Reinforcement Learning Post-Training
 
+
+[![arXiv](https://img.shields.io/badge/arXiv-2612.02728-b31b1b.svg?logo=arxiv&logoColor=white)](https://arxiv.org/abs/2612.02728)
+    
 Code for studying how hyperparameters transfer across model size through the whole language-model
 pipeline: **pretraining → supervised fine-tuning (SFT) → reinforcement learning (GRPO)**.
 Every stage runs under either the standard parameterization or scaled parameterization, and the chosen parameterization is kept from
