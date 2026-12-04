@@ -255,6 +255,8 @@ OPTIONAL_ARGS=""
 [ -n "${fsdp}" ]                    && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp \"${fsdp}\""
 [ -n "${fsdp_config}" ]             && OPTIONAL_ARGS="${OPTIONAL_ARGS} --fsdp_config ${fsdp_config}"
 [ -n "${proper_scaling}" ]          && OPTIONAL_ARGS="${OPTIONAL_ARGS} --proper_scaling ${proper_scaling}"
+# Alignment-exponent learning rates (src/practical); empty = plain CompleteP.
+[ -n "${alignment_spec:-}" ]        && OPTIONAL_ARGS="${OPTIONAL_ARGS} --alignment_spec ${alignment_spec}"
 # ============================================================================
 # TRAINING COMMAND
 # ============================================================================

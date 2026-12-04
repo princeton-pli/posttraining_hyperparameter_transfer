@@ -343,6 +343,16 @@ class GRPOArguments:
             )
         },
     )
+    alignment_spec: Optional[str] = field(
+        default=None,
+        metadata={
+            "help": (
+                "Path to an alignment-exponent spec (JSON, see src/practical/alignment_lr.py). "
+                "When set, the CompleteP learning rates of the hidden matrices and the "
+                "unembedding are rescaled by (fan-in ratio)^(1 - exponent); unset = CompleteP."
+            )
+        },
+    )
 
     beta: float = field(
         default=0.0,

@@ -162,6 +162,17 @@ class CompletePGRPOTrainer(GRPOTrainer):
             eps_base=eps_base,
         )
 
+        # Optional: alignment-exponent learning rates (src/practical/alignment_lr.py). Set by main() from
+        # --alignment_spec; without it the groups are plain CompleteP.
+        alignment_spec = getattr(self, "alignment_spec", None)
+        if alignment_spec is not None:
+            from practical.alignment_lr import apply_alignment_rule, log_param_groups
+
+            apply_alignment_rule(param_groups, alignment_spec, max_steps=int(self.args.max_steps))
+            if self.is_world_process_zero():
+                log_param_groups(param_groups, alignment_spec,
+                                 out_path=os.path.join(self.args.output_dir, "alignment_lr_groups.json"))
+
         optimizer_kwargs.pop("lr", None)
         optimizer_kwargs.pop("weight_decay", None)
         self.optimizer = optimizer_cls(param_groups, **optimizer_kwargs)
@@ -1149,6 +1160,16 @@ def main():
         args=grpo_config,
         processing_class=tokenizer,
     )
+
+    if grpo_args.alignment_spec:
+        if trainer_cls is not CompletePGRPOTrainer:
+            raise ValueError("--alignment_spec rescales the CompleteP parameter groups; it needs a "
+                             "proper_scaling checkpoint.")
+        from practical.alignment_lr import AlignmentSpec
+
+        trainer.alignment_spec = AlignmentSpec.load(grpo_args.alignment_spec)
+        logger.info("Alignment-based learning rates: spec %r from %s", trainer.alignment_spec.name,
+                    grpo_args.alignment_spec)
 
     # -------------------------------------------------------------------------
     # Train
