@@ -1161,15 +1161,21 @@ def main():
         processing_class=tokenizer,
     )
 
-    if grpo_args.alignment_spec:
+    # A checkpoint trained under a standalone alignment spec is marked in its config: resolve_spec refuses
+    # to train it without a spec (that would silently switch the optimizer back to CompleteP).
+    if grpo_args.alignment_spec or bool(getattr(model.config, "alignment_standalone", False)):
         if trainer_cls is not CompletePGRPOTrainer:
             raise ValueError("--alignment_spec rescales the CompleteP parameter groups; it needs a "
                              "proper_scaling checkpoint.")
-        from practical.alignment_lr import AlignmentSpec
+        from practical.alignment_lr import mark_config, resolve_spec
 
-        trainer.alignment_spec = AlignmentSpec.load(grpo_args.alignment_spec)
-        logger.info("Alignment-based learning rates: spec %r from %s", trainer.alignment_spec.name,
-                    grpo_args.alignment_spec)
+        alignment_spec = resolve_spec(grpo_args.alignment_spec, model.config)
+        if alignment_spec is not None:
+            trainer.alignment_spec = alignment_spec
+            if alignment_spec.standalone:
+                mark_config(model.config, alignment_spec)
+            logger.info("Alignment-based learning rates: spec %r (standalone=%s) from %s", alignment_spec.name,
+                        alignment_spec.standalone, grpo_args.alignment_spec)
 
     # -------------------------------------------------------------------------
     # Train

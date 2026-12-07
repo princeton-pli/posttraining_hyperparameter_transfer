@@ -76,6 +76,29 @@ class ModelArguments:
         default=-1,
         metadata={"help": "Set number of attention heads for the model."},
     )
+    alignment_spec: Optional[str] = field(
+        default=None,
+        metadata={
+            "help": (
+                "Path to an alignment-exponent spec (JSON, see src/practical/alignment_lr.py) for "
+                "pretrain.py / finetune.py. A `standalone` spec replaces CompleteP's width scaling "
+                "(learning rate, weight decay, Adam eps, unembedding init of a from-scratch model); "
+                "otherwise it rescales the CompleteP learning rates. Unset = CompleteP. "
+                "`completep` trains a checkpoint marked as alignment-parametrized with CompleteP's "
+                "optimizer on purpose."
+            )
+        },
+    )
+    snapshot_steps: Optional[str] = field(
+        default=None,
+        metadata={
+            "help": (
+                "Comma-separated optimizer steps (0 = the initial weights) at which pretrain.py "
+                "writes model-only fp32 snapshots to <output_dir>/snapshots/, for measuring "
+                "alignment exponents along the run (src/practical/snapshots.py)."
+            )
+        },
+    )
 
 
 @dataclass

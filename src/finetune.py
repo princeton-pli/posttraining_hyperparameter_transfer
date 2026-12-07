@@ -372,6 +372,19 @@ def main():
         processing_class=tokenizer,
     )
 
+    # ---- Optional alignment-exponent parametrization (src/practical/alignment_lr.py) ----
+    if model_args.alignment_spec or bool(getattr(model.config, "alignment_standalone", False)):
+        if not proper_scaling:
+            raise ValueError("--alignment_spec needs a proper_scaling checkpoint.")
+        from practical.alignment_lr import mark_config, resolve_spec
+
+        alignment_spec = resolve_spec(model_args.alignment_spec, model.config)
+        if alignment_spec is not None:
+            trainer.alignment_spec = alignment_spec
+            mark_config(model.config, alignment_spec)
+            logger.info("Alignment parametrization: spec %r (standalone=%s) from %s", alignment_spec.name,
+                        alignment_spec.standalone, model_args.alignment_spec)
+
     # ---- Generation eval callback (prompting + scoring provided by the task) ----
     logger.info("[Generation Eval] task=%s answer_style=%s (dataset=%s)",
                 task.name, getattr(task, "answer_style", "-"),

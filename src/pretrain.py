@@ -337,6 +337,17 @@ class CompletePTrainer(Trainer):
             eps_base=eps_base,
         )
 
+        # Optional: alignment-exponent parametrization (src/practical/alignment_lr.py). Set by main() of
+        # pretrain.py / finetune.py from --alignment_spec; without it the groups are plain CompleteP.
+        alignment_spec = getattr(self, "alignment_spec", None)
+        if alignment_spec is not None:
+            from practical.alignment_lr import apply_alignment_rule, log_param_groups
+
+            apply_alignment_rule(param_groups, alignment_spec, max_steps=int(self.args.max_steps))
+            if self.is_world_process_zero():
+                log_param_groups(param_groups, alignment_spec,
+                                 out_path=os.path.join(self.args.output_dir, "alignment_lr_groups.json"))
+
         optimizer_kwargs.pop("lr", None)
         optimizer_kwargs.pop("weight_decay", None)
         self.optimizer = optimizer_cls(param_groups, **optimizer_kwargs)
@@ -663,6 +674,22 @@ def main():
         assert model.model.embed_tokens.num_embeddings == len(tokenizer)
         assert model.lm_head.out_features == len(tokenizer)
 
+    # Optional alignment-exponent parametrization (src/practical/alignment_lr.py). A standalone spec also
+    # sets the logit scale of a from-scratch model through the unembedding init; a loaded checkpoint keeps
+    # its weights. The spec is recorded in the config so SFT / GRPO cannot drop it silently.
+    alignment_spec = None
+    if model_args.alignment_spec or bool(getattr(model.config, "alignment_standalone", False)):
+        if not (use_custom_model and bool(getattr(model.config, "proper_scaling", False))):
+            raise ValueError("--alignment_spec needs the scaled model class (proper_scaling True).")
+        from practical.alignment_lr import init_unembedding, mark_config, resolve_spec
+
+        alignment_spec = resolve_spec(model_args.alignment_spec, model.config)
+        if alignment_spec is not None:
+            if not training_args.from_pretrained:
+                factor = init_unembedding(model, alignment_spec)
+                logger.info("Alignment spec %r: unembedding init x %.4f", alignment_spec.name, factor)
+            mark_config(model.config, alignment_spec)
+
     # FSDP doesn't support 0-D scalar parameters; unsqueeze them.
     with torch.no_grad():
         for name, param in model.named_parameters():
@@ -709,6 +736,14 @@ def main():
         data_collator=collator,
         processing_class=tokenizer,
     )
+    if alignment_spec is not None:
+        trainer.alignment_spec = alignment_spec
+        logger.info("Alignment parametrization: spec %r (standalone=%s) from %s", alignment_spec.name,
+                    alignment_spec.standalone, model_args.alignment_spec)
+    if model_args.snapshot_steps:
+        from practical.snapshots import SnapshotCallback
+
+        trainer.add_callback(SnapshotCallback(model_args.snapshot_steps, training_args.output_dir))
 
     # FSDP (used for the 3B pli-c runs: the fp32 master weights + AdamW state of a 3.6B model, ~72 GB
     # with DDP's gradient buckets, do not fit one 80 GB H100). Accelerate's bf16 policy would also

@@ -198,6 +198,8 @@ fi
 [ -n "${mlp_ratio}" ]               && OPTIONAL_ARGS="${OPTIONAL_ARGS} --mlp_ratio ${mlp_ratio}"
 [ -n "${set_num_hidden_layers}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --set_num_hidden_layers ${set_num_hidden_layers}"
 [ -n "${set_num_attention_heads}" ] && OPTIONAL_ARGS="${OPTIONAL_ARGS} --set_num_attention_heads ${set_num_attention_heads}"
+[ -n "${alignment_spec:-}" ]        && OPTIONAL_ARGS="${OPTIONAL_ARGS} --alignment_spec ${alignment_spec}"
+[ -n "${snapshot_steps:-}" ]        && OPTIONAL_ARGS="${OPTIONAL_ARGS} --snapshot_steps ${snapshot_steps}"
 
 # ============================================================================
 # TRAINING COMMAND

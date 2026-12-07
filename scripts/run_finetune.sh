@@ -248,6 +248,7 @@ OPTIONAL_ARGS=""
 [ -n "${mlp_ratio}" ]               && OPTIONAL_ARGS="${OPTIONAL_ARGS} --mlp_ratio ${mlp_ratio}"
 [ -n "${set_num_hidden_layers}" ]   && OPTIONAL_ARGS="${OPTIONAL_ARGS} --set_num_hidden_layers ${set_num_hidden_layers}"
 [ -n "${set_num_attention_heads}" ] && OPTIONAL_ARGS="${OPTIONAL_ARGS} --set_num_attention_heads ${set_num_attention_heads}"
+[ -n "${alignment_spec:-}" ]        && OPTIONAL_ARGS="${OPTIONAL_ARGS} --alignment_spec ${alignment_spec}"
 
 # Handle max_steps vs num_train_epochs
 if [ "${max_steps}" -gt 0 ] 2>/dev/null; then
